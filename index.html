@@ -1782,6 +1782,122 @@ $('btnSettings').onclick=()=>{if(S.H)openSettings();else emptyState()};
 $('btnAdd').onclick=()=>{if(S.H)openForm(null);else emptyState()};
 $('btnRefresh').onclick=async()=>{try{await loadPrices();if(S.H){build();render()}toast('Prices reloaded')}catch(e){toast('Could not load prices')}};
 let _rs;window.addEventListener('resize',()=>{clearTimeout(_rs);_rs=setTimeout(()=>{if(S.M&&S.page==='signals')treemap()},200)});
+/* ====================================================================== analyst's notes
+   Rule-based screen over the whole picture (positions, cash, deposits, currencies, tax calendar). Each candidate gets a
+   score ≈ euros at stake × urgency; only the few that clear the bar are kept. Observations, not buy/sell calls. */
+const shortName=n=>String(n||'').replace(/\(.*?\)/g,'').replace(/\b(Inc|Incorporated|Corp|Corporation|plc|PLC|AG|SE|N\.?V|S\.?A|Ltd|Limited|Holdings?|Group|Class [A-C]|Co|UCITS|USD|EUR|Acc|Dist|ADR)\b\.?/g,'').replace(/[,.]+\s*$/,'').replace(/\s{2,}/g,' ').trim();
+const spEur=v=>{const a=Math.abs(v);return a>=1e6?(Math.round(a/1e4)/100)+' million euros':a>=1e4?Math.round(a/1e3)+' thousand euros':a>=1000?(Math.round(a/100)*100).toLocaleString('en-GB')+' euros':Math.round(a/10)*10+' euros'};
+const spPct=v=>{const a=Math.abs(v*100);return (a>=10?Math.round(a):Math.round(a*10)/10)+' percent'};
+function insights(){
+  const M=S.M;if(!M)return [];
+  const inv=M.invested||0,NW=M.total||0,E=v=>fmtE(v),out=[];
+  const d0=new Date(S.P.ts*1000),yr=d0.getUTCFullYear(),mo=d0.getUTCMonth(),dd=d0.getUTCDate();
+  const daysToYE=Math.ceil((Date.UTC(yr,11,31,23)-d0.getTime())/864e5);
+  // merge the same security held in several accounts
+  const bySym={};for(const p of M.pos){if(!(p.value>0))continue;const o=bySym[p.symbol]||(bySym[p.symbol]={sym:p.symbol,name:shortName(p.name),value:0,pl:0,cost:0,rc:0,acc:new Set(),p,type:p.type});
+    o.value+=p.value;o.rc+=p.rc||0;o.acc.add(p.account);if(p.cost!=null){o.cost+=p.cost;o.pl+=p.pl}}
+  const U=Object.values(bySym).sort((a,b)=>b.value-a.value);
+  const listE=(arr,f)=>arr.map(f).join(', ');
+
+  // 1 · single-name concentration (and employer risk)
+  const top=U[0];
+  if(top&&inv&&top.value/inv>0.2){const w=top.value/inv,hit=top.value*0.2,emp=[...top.acc].some(a=>/esop|espp|rsu|employee/i.test(a));
+    out.push({k:'concentration',score:hit*(emp?1.3:1),title:`${top.name} is ${fmtPu(w,0)} of your investments`,
+      body:`${E(top.value)} sits in one company${top.rc>0.05?`, which also drives about ${fmtPu(Math.min(top.rc,1),0)} of the portfolio's day-to-day swings`:''}. A 20% drop in ${top.name} alone would cost about ${E(hit)}, ${fmtPu(hit/NW,1)} of your net worth.`+
+        (emp?` It is also your employer, so your salary and a large part of your savings depend on the same company.`:'')+
+        ` Professionals usually cap a single stock at 5–10% of a portfolio. Worth deciding on a ceiling you're comfortable with${emp?'; plan shares can often be diversified in steps, for example after each holding period ends':''}.`,
+      say:`${top.name} is ${spPct(w)} of your investments; a 20 percent fall there would cost about ${spEur(hit)}.`})}
+
+  // 2 · year-end tax window (Germany): 15 Nov – 31 Dec
+  if((mo===10&&dd>=15)||mo===11){
+    const isDE=a=>a&&!/zerodha|crypto|crowdcube|kinder/i.test(a)&&(accInfo(a).ccy||'EUR')==='EUR';
+    const typeOf=id=>{const h=(S.H.positions||[]).find(x=>(x.id||x.symbol+'@'+x.account)===id);return h?h.type:null};
+    const tx=(S.H.transactions||[]).filter(t=>t.type==='sell'&&String(t.date||'').startsWith(String(yr))&&isDE(t.account));
+    const rS=tx.filter(t=>typeOf(t.posId)==='Stock').reduce((s,t)=>s+(+t.realizedEUR||0),0),rAll=tx.reduce((s,t)=>s+(+t.realizedEUR||0),0),rO=rAll-rS;
+    const de=M.pos.filter(p=>isDE(p.account)&&p.pl!=null&&p.ok&&!p.manual);
+    const loss=de.filter(p=>p.pl<0).sort((a,b)=>a.pl-b.pl),gain=de.filter(p=>p.pl>0);
+    const lossS=loss.filter(p=>p.type==='Stock').reduce((s,p)=>s+p.pl,0),lossO=loss.filter(p=>p.type!=='Stock').reduce((s,p)=>s+p.pl,0);
+    const gainE=gain.reduce((s,p)=>s+p.pl,0);
+    const kid=M.pos.filter(p=>/kinder/i.test(p.account||'')&&p.pl!=null),kidG=kid.reduce((s,p)=>s+Math.max(0,p.pl),0);
+    if(loss.length||gain.length){
+      const urg=daysToYE<=10?1.6:daysToYE<=21?1.3:1;
+      out.push({k:'tax',score:(0.26*(Math.abs(lossS+lossO)+Math.min(gainE,1000))+(kidG>200?0.26*Math.min(kidG,1000):0))*urg+300,
+        title:`Year-end tax window: ${daysToYE} day${daysToYE===1?'':'s'} left`,
+        body:(rAll<1000?`Realised in your German accounts this year (sales recorded in the dashboard): ${fmtSE(rAll)}, so ${rAll<=0?'none':'only part'} of the €1,000 tax-free allowance (€2,000 if you're assessed jointly) is used, and it expires on 31 December. A common move is to realise gains up to the unused amount, selling and buying straight back: no tax, and a higher cost basis for later. It needs a Freistellungsauftrag at that broker. `
+            :`Realised in your German accounts this year: ${fmtSE(rAll)} (stocks ${fmtSE(rS)}, other ${fmtSE(rO)}), above the €1,000 allowance. `)+
+          (loss.length?`Unrealised losses: ${E(Math.abs(lossS+lossO))}, largest ${listE(loss.slice(0,3),p=>`${shortName(p.name)} ${fmtSE(p.pl)}`)}. Selling by 31 December counts them for ${yr}${rAll>1000?' against the gains above':''}; single-stock losses still offset only single-stock gains (the Constitutional Court struck that rule down on 8 Dec ${yr}, but it applies until the law changes, by end 2027). `:'')+
+          (mo===10||dd<=15?`Netting across brokers needs a Verlustbescheinigung requested by 15 December. `:'')+
+          (kidG>0?`The Kinderdepot is your child's own tax account with a separate allowance; its ${E(kidG)} of unrealised gains could be realised tax-free the same way. `:'')+`Worth a quick check with your tax adviser or tax software before year-end.`,
+        say:rAll<1000?`your tax-free allowance for this year is ${rAll<=0?'unused':'not fully used'}, and it expires in ${daysToYE} days. Realising some gains before the 31st would be tax-free.`:`the year-end tax window closes in ${daysToYE} days; you have ${spEur(Math.abs(lossS+lossO))} of unrealised losses that could offset this year's gains.`})}}
+
+  // 3 · cash: idle balances and how much of net worth is cash
+  const C=(M.cashAcc||[]).filter(c=>c.eur>0);const cashE=M.cash||0;
+  const idle=C.filter(c=>!c.dep&&!(c.rate>0)&&c.eur>=5000),idleE=idle.reduce((s,c)=>s+c.eur,0);
+  const wRate=cashE?C.reduce((s,c)=>s+c.eur*(c.rate||0),0)/cashE:0;
+  if(idleE>=5000)out.push({k:'idle',score:idleE*0.03,title:`${E(idleE)} is earning no interest`,
+    body:`In ${listE(idle,c=>`${c.name} (${E(c.eur)})`)}. With inflation around the ECB's 2% target, that is roughly ${E(idleE*0.02)} of purchasing power lost per year. Anything not needed day to day could sit in an interest-bearing account instead.`,
+    say:`${spEur(idleE)} in your accounts earns no interest.`});
+  if(NW&&cashE/NW>0.35)out.push({k:'cashshare',score:(cashE/NW-0.35)*NW*0.02,title:`Cash is ${fmtPu(cashE/NW,0)} of your net worth`,
+    body:`${E(cashE)} in cash and deposits, earning ${fmtN(wRate,2)}% on average. Beyond an emergency reserve (commonly 3–6 months of spending) and money earmarked for the next few years, cash tends to lose ground to inflation over long periods. Worth deciding how much is reserve, how much is planned spending, and how much is simply waiting.`,
+    say:`Cash is ${spPct(cashE/NW)} of your net worth, earning ${fmtN(wRate,1)} percent on average.`});
+
+  // 4 · deposit guarantee (EU €100k, India ₹5 lakh per bank and person)
+  const banks={};for(const c of C){const k=(c.bank||c.name)+'|'+(c.owner||'');const inINR=(c.country||'')==='India'||/icici|axis|hdfc|sbi/i.test(c.bank||'');
+    const b=banks[k]||(banks[k]={bank:c.bank||c.name,owner:c.owner,eur:0,limitE:inINR?PROTECT.INR/(fxNow('INR')||100):PROTECT.EUR,inINR});b.eur+=c.eur}
+  const over=Object.values(banks).filter(b=>b.eur>b.limitE*1.02);
+  if(over.length){const ex=over.reduce((s,b)=>s+b.eur-b.limitE,0);out.push({k:'guarantee',score:ex*0.08,title:`${E(ex)} above the deposit guarantee`,
+    body:`${listE(over,b=>`${b.bank}${b.owner&&b.owner!=='Me'?' ('+b.owner+')':''}: ${E(b.eur)} vs ${b.inINR?'₹5 lakh':'€100,000'} covered`)}. The statutory guarantee is per bank and per person; amounts above it are exposed if that bank fails. Splitting across banks keeps everything covered.`,
+    say:`${spEur(ex)} of your cash is above the deposit guarantee at ${over.map(b=>b.bank).join(' and ')}.`})}
+
+  // 5 · positions with a broken thesis: ≥30% below cost, below the 200-day average, falling 3-month trend
+  const broken=U.filter(o=>{const p=o.p;return o.cost>0&&o.pl/o.cost<=-0.3&&p.ok&&!p.manual&&p.sma200&&p.px<p.sma200&&(p.ret['3M']??0)<0}).sort((a,b)=>a.pl-b.pl);
+  const brV=broken.reduce((s,o)=>s+o.value,0),brL=broken.reduce((s,o)=>s+o.pl,0);
+  if(broken.length&&(brV>0.01*inv||broken.length>=3))out.push({k:'broken',score:Math.abs(brL)*0.15+brV*0.1,title:`${broken.length} position${broken.length>1?'s':''} still sliding, ${E(Math.abs(brL))} below cost`,
+    body:`${listE(broken.slice(0,5),o=>`${o.name} ${fmtP(o.pl/o.cost,0)} (worth ${E(o.value)})`)}${broken.length>5?` and ${broken.length-5} more`:''}. All are 30%+ below what you paid, under their 200-day average, and lower than three months ago. Together ${E(brV)}, ${fmtPu(brV/inv,1)} of investments. An analyst's test: would you buy each one today at this price? What you paid doesn't change the answer.`,
+    say:`${broken.length} positions, including ${broken.slice(0,2).map(o=>o.name).join(' and ')}, are more than 30 percent below cost and still falling.`});
+
+  // 6 · winners that have grown large and stretched
+  for(const o of U.slice(0,12)){const p=o.p;if(o===top&&out.some(x=>x.k==='concentration'))continue;
+    if(o.cost>0&&o.pl/o.cost>=0.5&&inv&&o.value/inv>=0.05&&(p.rsi>=70||(p.offHi!=null&&p.offHi>-0.03)))
+      out.push({k:'winner',score:o.value*0.04,title:`${o.name}: up ${fmtP(o.pl/o.cost,0)}, near its high`,
+        body:`Now ${E(o.value)}, ${fmtPu(o.value/inv,1)} of investments${p.rsi>=70?`, with momentum stretched (RSI ${Math.round(p.rsi)})`:''}${p.offHi!=null&&p.offHi>-0.03?' and within 3% of its 52-week high':''}. Strong winners quietly become big bets; worth checking its size still matches your conviction.`,
+        say:`${o.name} is up ${spPct(o.pl/o.cost)} on cost and close to its high.`})}
+
+  // 7 · trend breaks on positions that matter (≥2% of investments)
+  for(const o of U){const t=(o.p.tags||[]).map(x=>x[0]);if(!inv||o.value/inv<0.02)continue;
+    if(t.includes('Death cross'))out.push({k:'trend',score:o.value*0.05,title:`${o.name}: death cross`,body:`Its 50-day average has just fallen below the 200-day average, a classic sign that the medium-term trend has turned down. ${E(o.value)} at stake (${fmtPu(o.value/inv,1)} of investments).`,say:`${o.name}, ${spPct(o.value/inv)} of your investments, has just formed a death cross, a bearish trend signal.`});
+    if(t.includes('Golden cross'))out.push({k:'trend',score:o.value*0.03,title:`${o.name}: golden cross`,body:`Its 50-day average has just risen above the 200-day average, a classic sign of an improving trend. ${E(o.value)} at stake.`,say:`${o.name} has just formed a golden cross, a bullish trend signal.`})}
+
+  // 8 · today's outsized moves
+  for(const p of M.pos){if(!p.ok||p.manual||!inv)continue;if(Math.abs(p.z||0)>=2.5&&Math.abs(p.dayE)>=0.002*inv)
+    out.push({k:'move',score:Math.abs(p.dayE)*1.5,title:`${shortName(p.name)} ${fmtP(p.dayP,1)} today`,body:`About ${fmtN(Math.abs(p.z),1)}× its normal daily move, ${fmtSE(p.dayE)} for you. Moves this size usually have news behind them (results, guidance, analyst action); worth a look.`,say:`${shortName(p.name)} moved ${spPct(p.dayP)} today, an unusually large move.`})}
+
+  // 9 · twelve months against the benchmark
+  const sumR=(L,k)=>{let a=0,b=0;L.forEach(p=>{const r=p.ret[k];if(r!=null&&p.value){a+=p.value;b+=p.value/(1+r)}});return b?{e:a-b,p:a/b-1}:null};
+  const eq=M.ok.filter(p=>p.type!=='Crypto'&&!p.manual),pr=sumR(eq,'1Y'),br=benchRet('1Y');
+  if(pr&&br!=null&&Math.abs(pr.p-br)>=0.05){const gap=pr.p-br,eqV=eq.reduce((s,p)=>s+p.value,0),xt=top?sumR(eq.filter(p=>p.symbol!==top.sym),'1Y'):null;
+    const bName=S.bench==='EUNL.DE'||S.bench==='IWDA.AS'?'MSCI World':S.bench;
+    out.push({k:'bench',score:Math.abs(gap)*eqV*0.12,title:`12 months: ${fmtP(pr.p,1)} vs ${bName} ${fmtP(br,1)}`,
+      body:`Your stocks and funds ${gap>0?'beat':'trailed'} a simple ${bName} fund by ${fmtN(Math.abs(gap)*100,1)} points, roughly ${E(Math.abs(gap)*eqV)} on today's capital.`+(xt&&top?` Without ${top.name}: ${fmtP(xt.p,1)}.`:'')+(gap<0?` If stock picking keeps trailing the index, a larger index core is the usual answer.`:` Worth knowing how much of that came from one or two names.`),
+      say:`Over twelve months your stocks and funds returned ${pr.p<0?'minus ':''}${spPct(pr.p)}, against ${br<0?'minus ':''}${spPct(br)} for the ${bName}.`})}
+
+  // 10 · currency exposure
+  const ccyE={};const addC=(c,v)=>{if(c&&c!=='EUR'&&v>0)ccyE[c]=(ccyE[c]||0)+v};
+  M.pos.forEach(p=>addC(p.ccy==='GBp'?'GBP':p.ccy,p.value));(M.cashAcc||[]).forEach(c=>addC(c.ccy,c.eur));
+  if(M.gold&&M.gold.items)M.gold.items.forEach(it=>addC(it.ccy,it.eur));
+  const [cTop,cV]=Object.entries(ccyE).sort((a,b)=>b[1]-a[1])[0]||[];
+  if(cTop&&NW&&cV/NW>=0.2){const f1=fxAt(cTop,M.today-365),fn=fxNow(cTop);if(f1&&fn){const ch=f1/fn-1,eff=cV*ch;
+    if(Math.abs(eff)>=0.004*NW)out.push({k:'fx',score:Math.abs(eff)*0.5,title:`${fmtPu(cV/NW,0)} of net worth is in ${cTop}`,
+      body:`${E(cV)} is held in ${cTop}. Over 12 months the ${cTop} ${ch<0?'fell':'rose'} ${fmtN(Math.abs(ch)*100,1)}% against the euro, ${fmtSE(eff)} in euro terms on today's holdings, separate from how the assets themselves did. Fine if you'll spend in ${cTop} later; otherwise it's a currency bet worth sizing on purpose.`,
+      say:`${spPct(cV/NW)} of your net worth is in ${cTop}; the currency ${ch<0?'lost':'gained'} ${spPct(ch)} against the euro over the year.`})}}
+
+  // 11 · drawdown from the 12-month high
+  const v=M.valSeries||[];if(v.length>260){const w=v.slice(-252),pk=Math.max(...w),dd_=v.at(-1)/pk-1;
+    if(dd_<=-0.1)out.push({k:'drawdown',score:Math.abs(dd_)*inv*0.2,title:`Investments ${fmtP(dd_,0)} from their 12-month high`,body:`About ${E(pk-v.at(-1))} below the peak at today's holdings. Drawdowns like this are when rebalancing and adding to quality positions tend to pay off, and when selling in a hurry tends not to.`,say:`Your investments are ${spPct(dd_)} below their twelve-month high.`})}
+
+  const bar=Math.max(250,0.001*NW);
+  return out.filter(x=>x.score>=bar).sort((a,b)=>b.score-a.score).slice(0,5);
+}
 /* ====================================================================== briefing
    A weekly-style summary built from the same model the pages use. Called by the scheduled job in the private
    data repo (headless browser) and handed to Home Assistant / email. Returns figures, a spoken text, plain text and HTML. */
@@ -1807,7 +1923,7 @@ function briefing(){
   const invW=sumR(M.ok.filter(p=>!p.manual),'1W');
   const bq=S.P.q[S.bench],bW=benchRet('1W'),bName=S.bench==='EUNL.DE'||S.bench==='IWDA.AS'?'MSCI World':(bq&&bq.n)||S.bench;
   // names that read well aloud
-  const short=n=>String(n||'').replace(/\(.*?\)/g,'').replace(/\b(Inc|Incorporated|Corp|Corporation|plc|PLC|AG|SE|N\.?V|S\.?A|Ltd|Limited|Holdings?|Group|Class [A-C]|Co|UCITS|USD|EUR|Acc|Dist|ADR)\b\.?/g,'').replace(/[,.]+\s*$/,'').replace(/\s{2,}/g,' ').trim();
+  const short=shortName,NOTES=insights();
   const mv=M.ok.filter(p=>!p.manual&&p.ret['1W']!=null).map(p=>({name:short(p.name),symbol:p.symbol,account:p.account,pct:p.ret['1W'],eur:p.retE['1W']||0,crypto:isC(p)}));
   const merged={};mv.forEach(x=>{const k=x.symbol;if(!merged[k])merged[k]={...x};else merged[k].eur+=x.eur});const U=Object.values(merged);
   const best=[...U].sort((a,b)=>b.pct-a.pct).slice(0,3),worst=[...U].sort((a,b)=>a.pct-b.pct).slice(0,3);
@@ -1840,6 +1956,7 @@ function briefing(){
   const andList=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a.at(-1);
   for(const k of ['Golden cross','Death cross']){const n=sig.filter(x=>x.signal===k).map(x=>x.name);
     if(n.length)say.push(`${k==='Golden cross'?'A golden cross, a bullish trend signal,':'A death cross, a bearish trend signal,'} just formed on ${andList(n)}.`)}
+  if(NOTES.length){const n=NOTES.slice(0,2);say.push(n.length>1?`Two things worth your attention. First: ${n[0].say} Second: ${n[1].say}`:`One thing worth your attention: ${n[0].say}`)}
   const heads=[];deps.forEach(d=>heads.push(d.matured?`your ${d.name} deposit has matured`:`your ${d.name} deposit matures in ${d.days} day${d.days===1?'':'s'}`));
   if(dueName)heads.push(`the ${dueName} cash entry is due`);
   if(heads.length)say.push('Heads up: '+heads.join(', and ')+'.');
@@ -1853,12 +1970,13 @@ function briefing(){
     '',`Stocks & funds ${P(eqW.p,2)} vs ${bName} ${P(bW,2)} this week`,'',
     'Best this week:  '+best.map(x=>`${x.name} ${P(x.pct)}`).join(', '),'Weakest:         '+worst.map(x=>`${x.name} ${P(x.pct)}`).join(', '),
     'Biggest € moves: '+drivers.map(x=>`${x.name} ${SE(x.eur)}`).join(', ')];
+  if(NOTES.length)lines.splice(4,0,'ANALYST\'S NOTES',...NOTES.flatMap((x,i)=>[`${i+1}. ${x.title}`,'   '+x.body]),'');
   if(sigG.length)lines.push('','Signals',...sigG.map(x=>`  ${x.label}: ${x.names.join(', ')}`));
   if(conc.length)lines.push('Concentration: '+conc.map(x=>`${x.name} ${fmtPu(x.w)} of investments`).join(', '));
   const hk=[...deps.map(d=>d.matured?`${d.name} has matured – update it on the Cash page`:`${d.name} matures in ${d.days} days (${E(d.eur)})`),...(dueName?[`${dueName} cash entry is due`]:[]),
-    ...(noQty?[`${noQty} holding(s) need a quantity`]:[]),...(noCost?[`${noCost} holding(s) have no cost yet`]:[])];
+    ...(noQty?[`${noQty} holding(s) need a quantity`]:[]),...(M.pos.some(p=>p.type==='Crypto'&&!p.buyDate&&!(p.lots&&p.lots.length))?['add purchase dates to your crypto, so the briefing can flag when each coin passes the one-year tax-free mark']:[]),...(noCost?[`${noCost} holding(s) have no cost yet`]:[])];
   if(hk.length)lines.push('','To do: '+hk.join('; '));
-  const url='https://ngangom01.github.io/portfolio-dashboard/';lines.push('',url);
+  const url='https://ngangom01.github.io/portfolio-dashboard/';lines.push('',url,'','Observations computed from your own data – not investment or tax advice.');
   const col=v=>v==null||v===0?'#555':v>0?'#0a8a5a':'#c0392b';
   const td='padding:6px 10px;border-bottom:1px solid #eee';
   const html=`<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:auto;color:#111">
@@ -1866,18 +1984,20 @@ function briefing(){
 <div style="font-size:30px;font-weight:700;margin:6px 0 2px">${E(total)}</div>
 <div style="font-size:14px"><span style="color:${col(weekE)}">${SE(weekE)} · ${P(weekP,2)}</span> this week &nbsp;·&nbsp; <span style="color:${col(dayE)}">${P(dayP,2)}</span> today</div>
 <table style="border-collapse:collapse;width:100%;margin:16px 0;font-size:14px">${rows.map(r=>`<tr><td style="${td}">${r[0]}</td><td style="${td};text-align:right">${E(r[1])}</td><td style="${td};text-align:right;color:${col(r[2].e)}">${r[2].p==null?'—':P(r[2].p)}</td></tr>`).join('')}</table>
+${NOTES.length?`<div style="margin:18px 0 20px"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#888;margin-bottom:8px">Analyst's notes</div>${NOTES.map((x,i)=>`<div style="border-left:3px solid ${i===0?'#b8860b':'#ccc'};padding:4px 0 4px 12px;margin:0 0 12px"><div style="font-weight:600;font-size:15px">${esc(x.title)}</div><div style="font-size:14px;line-height:1.55;color:#333">${esc(x.body)}</div></div>`).join('')}</div>`:''}
 <p style="font-size:14px">Stocks &amp; funds <b style="color:${col(eqW.e)}">${P(eqW.p,2)}</b> vs ${esc(bName)} <b>${P(bW,2)}</b> this week.</p>
 <p style="font-size:14px;line-height:1.6"><b>Best:</b> ${best.map(x=>`${esc(x.name)} <span style="color:${col(x.pct)}">${P(x.pct)}</span>`).join(', ')}<br><b>Weakest:</b> ${worst.map(x=>`${esc(x.name)} <span style="color:${col(x.pct)}">${P(x.pct)}</span>`).join(', ')}<br><b>Biggest € moves:</b> ${drivers.map(x=>`${esc(x.name)} <span style="color:${col(x.eur)}">${SE(x.eur)}</span>`).join(', ')}</p>
 ${sigG.length?`<p style="font-size:14px;line-height:1.6"><b>Signals</b><br>${sigG.map(x=>`${esc(x.label)}: ${x.names.map(esc).join(', ')}`).join('<br>')}</p>`:''}
 ${conc.length?`<p style="font-size:14px"><b>Concentration:</b> ${conc.map(x=>`${esc(x.name)} ${fmtPu(x.w)}`).join(', ')} of investments</p>`:''}
 ${hk.length?`<p style="font-size:14px;background:#fff7e0;padding:10px 12px;border-radius:8px"><b>To do:</b> ${hk.map(esc).join('; ')}</p>`:''}
+<p style="font-size:12px;color:#888;margin-top:16px">Observations computed from your own data – not investment or tax advice.</p>
 <p style="margin-top:20px"><a href="${url}" style="background:#111;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-size:14px">Open dashboard</a></p></div>`;
   const r2=v=>v==null?null:Math.round(v*100)/100,r4=v=>v==null?null:Math.round(v*1e4)/1e4;
   return {generated:new Date().toISOString(),pricesAt:new Date(S.P.ts*1000).toISOString(),asOf:when,
     netWorth:r2(total),week:{eur:r2(weekE),pct:r4(weekP)},day:{eur:r2(dayE),pct:r4(dayP)},
     parts:{stocks:{eur:r2(eqV),weekPct:r4(eqW.p)},crypto:{eur:r2(crV),weekPct:r4(crW.p)},gold:{eur:r2(g?g.eur:0),weekPct:r4(gW.p)},cash:{eur:r2(cash)}},
     investments:{eur:r2(M.invested),weekPct:r4(invW.p)},benchmark:{name:bName,weekPct:r4(bW)},
-    best,worst,drivers,signals:sig,concentration:conc,deposits:deps,cashDue:due,speech,text:lines.join('\n'),html,subject:`Portfolio ${fmtE(total)} · ${P(weekP,1)} this week`}
+    notes:NOTES.map(x=>({title:x.title,body:x.body,say:x.say,kind:x.k})),best,worst,drivers,signals:sig,concentration:conc,deposits:deps,cashDue:due,speech,text:lines.join('\n'),html,subject:`Portfolio ${fmtE(total)} · ${P(weekP,1)} this week`}
 }
 (async function boot(){
   setTheme(S.theme);
