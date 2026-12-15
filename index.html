@@ -322,7 +322,7 @@ const S={
   sync:load('sync',null),sha:null,charts:{},tmPeriod:load('tmPeriod','1D'),
 };
 
-const accList=()=>{const H=S.H||{};const a=(H.accounts||[]).map(x=>typeof x==='string'?{name:x}:x);(H.positions||[]).forEach(p=>{const n=p.account||'Unassigned';if(!a.some(x=>x.name===n))a.push({name:n})});return a};
+const accList=()=>{const H=S.H||{};const a=(H.accounts||[]).map(x=>typeof x==='string'?{name:x}:x).filter(x=>x.name!=='Watchlist');(H.positions||[]).forEach(p=>{if(p.watch)return;const n=p.account||'Unassigned';if(!a.some(x=>x.name===n))a.push({name:n})});return a};
 const accInfo=n=>accList().find(x=>x.name===n)||{name:n};
 /* ====================================================================== series helpers */
 const _ser={};
@@ -358,12 +358,14 @@ function build(){
     p.cost=h.costEUR==null||h.costEUR===''?null:+h.costEUR; p.pl=p.cost==null?null:p.value-p.cost; p.plP=p.cost?p.pl/p.cost:null; p.realized=+h.realizedEUR||0;
     pos.push(p);
   }
+  const watch=pos.filter(p=>p.watch);for(let i=pos.length-1;i>=0;i--)if(pos[i].watch)pos.splice(i,1);
   const cash=Object.values(H.cashEUR||{}).reduce((s,x)=>s+(+x||0),0);
   const invested=pos.reduce((s,p)=>s+p.value,0);
   pos.forEach(p=>p.w=invested?p.value/invested:0);
 
-  // per-position indicators
-  for(const p of pos){
+  // per-position indicators (holdings and watchlist)
+  watch.forEach(p=>{p.w=0;p.value=0;p.prevValue=0;p.dayE=0;p.pl=null;p.noQty=false});
+  for(const p of [...pos,...watch]){
     p.ret={};
     if(!p.ok)continue;
     for(const [k] of PERIODS){
@@ -387,12 +389,12 @@ function build(){
   // momentum score
   const ok=pos.filter(p=>p.ok);
   const col=k=>ok.map(p=>p.ret[k]);
-  for(const p of ok){
+  for(const p of [...ok,...watch.filter(p=>p.ok)]){
     const sc=20*pctRank(col('1M'),p.ret['1M'])+30*pctRank(col('3M'),p.ret['3M'])+30*pctRank(col('1Y'),p.ret['1Y'])+
       (p.sma50&&p.px>p.sma50?10:0)+(p.sma50&&p.sma200&&p.sma50>p.sma200?10:0);
     p.score=Math.round(sc);
   }
-  for(const p of pos)p.tags=signals(p);
+  for(const p of [...pos,...watch])p.tags=signals(p);
 
   // back-tested daily index (current shares, chain-linked over listing gaps)
   const benches=Object.keys(P.bench||{});
@@ -409,7 +411,7 @@ function build(){
   // position return matrix (1Y) for risk
   const N=Math.min(261,days.length-1),T0=days.length-N;
   const R=ok.map((p,i)=>{const a=[];for(let t=T0;t<days.length;t++){const x0=px[i][t-1],x1=px[i][t];a.push(x0&&x1?x1/x0-1:0)}return a});
-  S.M={today,snapDay,pos,ok,cash,invested,total:invested+cash,days,valSeries,ret,bser,R,T0};
+  S.M={today,snapDay,pos,watch,ok,cash,invested,total:invested+cash,days,valSeries,ret,bser,R,T0};
   S.M.risk=risk();
 }
 
@@ -511,7 +513,7 @@ async function persist(){
   if(!(S.sync&&S.sync.token)){toast('Saved on this device');return}
   try{const body={message:'holdings: update from dashboard',content:b64e(JSON.stringify(S.H,null,1))};if(S.sha)body.sha=S.sha;
     const j=await gh(S.sync.path||'holdings.json',{method:'PUT',body:JSON.stringify(body)});S.sha=j.content.sha;toast('Saved to your private repo')}
-  catch(e){toast('Saved on this device · repo save failed ('+e.message+')')}
+  catch(e){toast(/409|422/.test(e.message)?'The repo changed elsewhere – reload the page, then save again':'Saved on this device · repo save failed ('+e.message+')')}
 }
 
 /* ====================================================================== rendering */
@@ -533,7 +535,7 @@ function render(){
   const ts=new Date(S.P.ts*1000),age=(Date.now()/1000-S.P.ts)/60;
   $('liveTxt').textContent=(S.P.sim?'Preview data · ':'')+'Updated '+ts.toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'});
   $('liveDot').classList.toggle('stale',age>60||!!S.P.sim);
-  const miss=S.M.pos.filter(p=>!p.ok),impl=S.M.pos.filter(p=>p.ok&&p.implied).length;
+  const miss=[...S.M.pos,...S.M.watch].filter(p=>!p.ok),impl=S.M.pos.filter(p=>p.ok&&p.implied).length;
   const msgs=[];
   if(S.P.sim)msgs.push('Preview with simulated prices. Real Yahoo prices appear once the GitHub Action has run.');
   if(miss.length)msgs.push('No price yet for '+[...new Set(miss.map(p=>p.symbol))].join(', ')+' – priced after the next update.');
@@ -609,7 +611,7 @@ function rOverview(){
 
   <div class="grid g3 mt">
     <div class="card"><div class="ch"><div><h2>Contribution</h2><p>Who drove ${S.period} in €</p></div></div><div class="bars" id="contrib"></div></div>
-    <div class="card"><div class="ch"><div><h2>Watchlist</h2><p>Signals that need a look</p></div><button class="btn ghost" data-go="signals">All signals</button></div><div id="watch"></div></div>
+    <div class="card"><div class="ch"><div><h2>Alerts</h2><p>Holdings that need a look</p></div><button class="btn ghost" data-go="signals">All signals</button></div><div id="watch"></div></div>
     <div class="card"><div class="ch"><div><h2>By account</h2><p>Value and today's change</p></div><button class="btn ghost" data-go="allocation">Allocation</button></div><div class="bars" id="byAcc"></div>
       <div class="eyebrow" style="margin:18px 0 10px">By type</div><div class="bars" id="byType"></div><div class="eyebrow" style="margin:18px 0 10px">Currency exposure</div><div class="bars" id="byCcy"></div></div>
   </div>`;
@@ -739,8 +741,13 @@ function drawTable(){
 }
 
 /* ---------------- signals */
+function bySecurity(list){const m=new Map(),out=[];
+  for(const p of list){const c=m.get(p.symbol);
+    if(!c){const n={...p,retE:{...(p.retE||{})}};m.set(p.symbol,n);out.push(n)}
+    else{c.w+=p.w;c.value+=p.value;c.dayE+=p.dayE;for(const k in c.retE)c.retE[k]=(c.retE[k]||0)+((p.retE||{})[k]||0);c.accounts=(c.accounts||1)+1}}
+  return out}
 function rSignals(){
-  const M=S.M,el=$('pg-signals'),ok=M.ok;
+  const M=S.M,el=$('pg-signals'),ok=bySecurity(M.ok);
   const leaders=ok.filter(p=>p.tags.some(t=>t[0]==='Leader')).sort((a,b)=>b.score-a.score);
   const lag=ok.filter(p=>p.tags.some(t=>t[0]==='Laggard')).sort((a,b)=>a.score-b.score);
   const unusual=ok.filter(p=>Math.abs(p.z)>=1.5).sort((a,b)=>Math.abs(b.z)-Math.abs(a.z));
@@ -761,6 +768,7 @@ function rSignals(){
       <div class="legend"><span><i style="background:${css('--up')}"></i>Leader</span><span><i style="background:${css('--gold')}"></i>Neutral</span><span><i style="background:${css('--down')}"></i>Laggard</span></div></div>
     ${col('Unusual moves today','t-warn',unusual,p=>[fmtP(p.dayP,2),cls(p.dayP)],p=>`${fmtN(Math.abs(p.z),1)}× normal daily swing · ${fmtSE(p.dayE)}`)}
   </div>
+  ${watchCard()}
   <div class="card mt"><div class="ch"><div><h2>How the screens work</h2></div></div>
     <p class="note" style="margin-top:0">
     <b>Momentum score</b> (0–100): rank among your holdings on 1M (20%), 3M (30%) and 1Y (30%) return in EUR, plus 10 for price above its 50-day average and 10 for the 50-day above the 200-day.<br>
@@ -768,14 +776,22 @@ function rSignals(){
     <b>Unusual move</b>: today's move ≥ 2× the stock's typical daily swing (3-month standard deviation). <b>Overbought / Oversold</b>: 14-day RSI ≥ 70 / ≤ 30.<br>
     <b>Golden / Death cross</b>: 50-day average crossed the 200-day in the last week. <b>Concentrated</b>: over 10% of the portfolio. <b>Thesis check</b>: 30% or more below cost.</p></div>`;
   bindPer(el,k=>{S.tmPeriod=k;save('tmPeriod',k);rSignals()},'tm');
-  bindSyms(el);treemap();momentumMap();
+  bindSyms(el);treemap();momentumMap();if($('wAdd'))$('wAdd').onclick=()=>openForm(null,true);
 }
 const tmScale=()=>({'1D':.03,'1W':.06,'1M':.12}[S.tmPeriod]||.25);
+function watchCard(){
+  const W=S.M.watch;
+  const rows=W.map(p=>`<tr class="row" data-id="${esc(p.id)}"><td><span class="n">${esc(short(p.name))}</span><span class="s">${esc(p.symbol)} · ${esc(p.type)} · ${esc(p.ccy)}</span></td>
+    <td>${p.ok?fmtN(p.px,2):'—'}</td><td class="${cls(p.dayP)}">${fmtP(p.dayP,2)}</td>${['1W','1M','3M','YTD','1Y'].map(k=>`<td class="${cls(p.ret[k])}">${fmtP(p.ret[k])}</td>`).join('')}
+    <td>${p.score??'—'}</td><td>${fmtN(p.rsi,0)}</td><td class="${cls(p.offHi)}">${fmtP(p.offHi,0)}</td><td>${spark(p.spark)}</td>
+    <td style="text-align:left">${p.tags.slice(0,2).map(t=>`<span class="tag ${t[1]}">${t[0]}</span>`).join('')}</td></tr>`).join('');
+  return `<div class="card mt"><div class="ch"><div><h2>Watchlist</h2><p>Tickers you track without holding them · not counted in totals</p></div><button class="btn ghost" id="wAdd">+ Track a ticker</button></div>
+    ${W.length?`<div class="tbl-wrap"><table class="h" style="min-width:980px"><thead><tr><th>Ticker</th><th>Price</th><th>Day</th><th>1W</th><th>1M</th><th>3M</th><th>YTD</th><th>1Y</th><th>Momentum</th><th>RSI</th><th>vs 52w high</th><th>3M trend</th><th>Signals</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="mut">Nothing on the watchlist yet.</p>'}</div>`}
 function retColor(r){if(r==null)return '#3a3f4f';const t=Math.max(-1,Math.min(1,r/tmScale()));const mid=[58,63,79],pos=[31,157,104],neg=[192,57,74];const e=t>=0?pos:neg,a=Math.abs(t);
   return `rgb(${mid.map((m,i)=>Math.round(m+(e[i]-m)*a)).join(',')})`}
 function treemap(){
   const box=$('tmap');if(!box)return;const W=box.clientWidth,H=box.clientHeight;
-  const items=S.M.ok.filter(p=>p.value>0).sort((a,b)=>b.value-a.value);const total=items.reduce((s,p)=>s+p.value,0);
+  const items=bySecurity(S.M.ok).filter(p=>p.value>0).sort((a,b)=>b.value-a.value);const total=items.reduce((s,p)=>s+p.value,0);
   const rects=[];const area=items.map(p=>({p,a:p.value/total*W*H}));
   function worst(row,w){const s=row.reduce((a,b)=>a+b.a,0),mx=Math.max(...row.map(r=>r.a)),mn=Math.min(...row.map(r=>r.a));return Math.max(w*w*mx/(s*s),s*s/(w*w*mn))}
   let x=0,y=0,w=W,h=H,rest=[...area];
@@ -790,7 +806,7 @@ function treemap(){
   bindSyms(box);
 }
 function momentumMap(){
-  const cv=$('cMap');if(!cv)return;const ok=S.M.ok.filter(p=>p.ret['3M']!=null&&p.offHi!=null);
+  const cv=$('cMap');if(!cv)return;const ok=bySecurity(S.M.ok).filter(p=>p.ret['3M']!=null&&p.offHi!=null);
   const colOf=p=>{const s=primarySignal(p);return s==='Leaders'?css('--up'):s==='Laggards'?css('--down'):css('--gold')};
   S.charts.map=new Chart(cv,{type:'bubble',data:{datasets:[{data:ok.map(p=>({x:p.ret['3M']*100,y:p.offHi*100,r:4+Math.sqrt(p.w)*34,p})),
     backgroundColor:ok.map(p=>colOf(p)+'99'),borderColor:css('--bg'),borderWidth:2}]},
@@ -872,11 +888,12 @@ function rAllocation(){
 
 /* ---------------- detail drawer */
 function openDetail(id){
-  const p=S.M.pos.find(x=>x.id===id);if(!p)return;const dr=$('drawer');
+  const p=S.M.pos.find(x=>x.id===id)||S.M.watch.find(x=>x.id===id);if(!p)return;const dr=$('drawer');
   dr.innerHTML=`<button class="iconbtn x" id="dx" aria-label="Close">✕</button>
     <div class="eyebrow">${esc(p.symbol)} · ${esc(p.q?p.q.x:'')} · ${esc(p.ccy)}</div><h2 style="margin-top:6px;text-transform:none;letter-spacing:.02em;font-family:var(--sans);font-size:20px">${esc(p.name)}</h2>
     <div style="margin-top:8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span class="num" style="font-size:28px;font-weight:800">${p.ok?fmtN(p.px,2)+' '+esc(p.ccy):'—'}</span>
     <span class="chg num ${cls(p.dayP)}">${fmtP(p.dayP,2)}</span><span class="mut">${p.tags.map(t=>`<span class="tag ${t[1]}">${t[0]}</span>`).join('')}</span></div>
+    ${p.watch?'<p class="note" style="margin-top:6px"><span class="tag t-info">Watchlist</span> Tracked only, not part of your portfolio totals.</p>':''}
     <div class="dstat">
       <div><span>Value</span><b>${fmtE(p.value)}</b></div><div><span>Weight</span><b>${fmtPu(p.w)}</b></div><div><span>Shares ${p.implied?'≈':''}</span><b>${fmtN(p.shares,p.shares<10?3:1)}</b></div>
       <div><span>Cost</span><b>${fmtE(p.cost)}</b></div><div><span>Unrealised</span><b class="${cls(p.pl)}">${p.pl==null?'—':fmtSE(p.pl)}</b></div><div><span>P/L %</span><b class="${cls(p.plP)}">${fmtP(p.plP,1)}</b></div>
@@ -890,7 +907,7 @@ function openDetail(id){
     <p class="note">${esc(p.account||'Unassigned')}${accInfo(p.account).broker&&accInfo(p.account).broker!==p.account?' ('+esc(accInfo(p.account).broker)+')':''} · ${esc(p.type)} · ${esc(p.sector)} · ${esc(p.region)}${p.realized?' · realised '+fmtSE(p.realized):''}${p.buyDate?' · since '+esc(p.buyDate):''}${p.avgPrice?' · avg buy '+fmtN(p.avgPrice,2)+' '+esc(p.priceCcy||''):''}<br>
     ${p.verified?'<span class="up">✓ Quantity checked</span>':p.noQty?'<span style="color:var(--warn)">No quantity yet – add it to value this holding</span>':p.implied?'<span style="color:var(--warn)">Quantity estimated from the snapshot – please verify</span>':''}${p.notes?'<br>'+esc(p.notes):''}</p>
     <div style="display:flex;gap:8px;margin-top:12px"><button class="btn ghost" id="dedit">Edit holding</button><a class="btn ghost" style="text-decoration:none" target="_blank" rel="noopener" href="https://finance.yahoo.com/quote/${encodeURIComponent(p.symbol)}">Yahoo Finance ↗</a></div>`;
-  const lots=S.M.pos.filter(x=>x.symbol===p.symbol&&x!==p);
+  const lots=p.watch?[]:S.M.pos.filter(x=>x.symbol===p.symbol&&x!==p);
   if(lots.length)dr.insertAdjacentHTML('beforeend',`<div class="eyebrow mt">Also held in</div><div class="mv mt">${lots.map(x=>`<div class="nm" data-id="${esc(x.id)}">${esc(x.account)}</div><div class="r">${fmtE(x.value)}</div><div class="r ${cls(x.pl)}" style="font-weight:500">${x.pl==null?'—':fmtSE(x.pl)}</div>`).join('')}</div>`);
   bindSyms(dr);
   dr.classList.add('on');$('scrim').classList.add('on');
@@ -909,9 +926,9 @@ function closeAll(){$('drawer').classList.remove('on');$('modal').classList.remo
 
 /* ---------------- settings / holdings editor */
 function openSettings(focusSym){
-  const H=S.H,m=$('modal');const accs=accList().map(a=>a.name);
+  const H=S.H,m=$('modal');const accs=accList().map(a=>a.name);H.positions.sort((a,b)=>(!!a.watch)-(!!b.watch));
   const tr=(p,i)=>`<tr data-i="${i}"><td><input type="checkbox" class="sel"></td>
-    <td><input data-f="symbol" value="${esc(p.symbol)}" style="width:110px"></td><td><input data-f="name" value="${esc(p.name||'')}" style="min-width:150px"></td>
+    <td><input data-f="symbol" value="${esc(p.symbol)}" style="width:110px">${p.watch?'<span class="tag t-info" style="margin:4px 0 0">Watchlist</span>':''}</td><td><input data-f="name" value="${esc(p.name||'')}" style="min-width:150px"></td>
     <td><input data-f="account" list="accList" value="${esc(p.account||'Unassigned')}" style="min-width:120px"></td>
     <td><select data-f="type">${TYPES.map(t=>`<option ${t===p.type?'selected':''}>${t}</option>`).join('')}</select></td>
     <td><input data-f="sector" list="secList" value="${esc(p.sector||'')}" style="min-width:120px"></td><td><input data-f="region" list="regList" value="${esc(p.region||'')}" style="min-width:100px"></td>
@@ -971,29 +988,34 @@ function openSettings(focusSym){
 
 function uniqIds(list){const seen={};return list.map(o=>{let id=o.symbol+'@'+o.account;if(seen[id]){seen[id]++;id+='#'+seen[id]}else seen[id]=1;return {...o,id}})}
 /* ---------------- add / edit one holding */
-function openForm(id){
+function openForm(id,asWatch){
   const H=S.H,m=$('modal');const ex=id?H.positions.find(p=>(p.id||p.symbol+'@'+p.account)===id):null;
-  const p=ex?{...ex}:{symbol:'',name:'',account:(accList()[0]||{}).name||'',type:'Stock',sector:'',region:'',shares:null,avgPrice:null,priceCcy:'EUR',costEUR:null,buyDate:'',realizedEUR:0,notes:'',verified:false};
+  const p=ex?{...ex}:{watch:!!asWatch,symbol:'',name:'',account:(accList()[0]||{}).name||'',type:'Stock',sector:'',region:'',shares:null,avgPrice:null,priceCcy:'EUR',costEUR:null,buyDate:'',realizedEUR:0,notes:'',verified:false};
   const accs=accList(),uniq=k=>[...new Set(H.positions.map(x=>x[k]).filter(Boolean))].sort();
   const opt=(a,v)=>a.map(x=>`<option value="${esc(x)}" ${x===v?'selected':''}>${esc(x)}</option>`).join('');
-  m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>${ex?'Edit holding':'Add holding'}</h2>
+  m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>${ex?(p.watch?'Edit watchlist ticker':'Edit holding'):(p.watch?'Track a ticker':'Add holding')}</h2>
   <p class="note" style="margin-top:6px">Use the Yahoo Finance symbol, e.g. <code>AIR.PA</code>, <code>NVDA</code>, <code>RELIANCE.NS</code>, <code>SEC0.DE</code>. <a style="color:var(--gold2)" href="https://finance.yahoo.com/lookup" target="_blank" rel="noopener">Look up a symbol ↗</a></p>
   <form class="form mt" id="hf" autocomplete="off">
+    <label style="display:flex;gap:8px;align-items:center;color:var(--text);font-size:13px"><input type="checkbox" name="watch" ${p.watch?'checked':''}> Track only (watchlist) – I don't hold this</label>
     <div class="row2"><label>Yahoo symbol *<input type="text" name="symbol" required value="${esc(p.symbol)}" style="text-transform:uppercase"></label>
       <label>Name<input type="text" name="name" value="${esc(p.name||'')}" placeholder="Filled from Yahoo if empty"></label></div>
     <div class="note" id="symInfo" style="margin-top:-4px"></div>
+    <div id="holdOnly">
     <div class="row2"><label>Account *<select name="account">${opt(accs.map(a=>a.name),p.account)}<option value="__new">+ New account…</option></select></label>
       <label>Type<select name="type">${opt(TYPES,p.type)}</select></label></div>
     <div class="row2" id="newAccRow" style="display:none"><label>New account name<input type="text" name="newAcc" placeholder="e.g. ING Depot"></label>
       <label>Broker · owner<span style="display:flex;gap:6px"><input type="text" name="newBroker" placeholder="Broker" style="flex:1"><input type="text" name="newOwner" placeholder="Me" style="flex:1"></span></label></div>
+    </div>
     <div class="row2"><label>Sector<input type="text" name="sector" list="fsec" value="${esc(p.sector||'')}"></label><label>Region<input type="text" name="region" list="freg" value="${esc(p.region||'')}"></label></div>
     <datalist id="fsec">${uniq('sector').map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="freg">${uniq('region').map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+    <div id="holdOnly2">
     <div class="row2"><label>Quantity (shares / units)<input type="number" step="any" name="shares" value="${p.shares??''}" placeholder="${p.snapValueEUR?'estimated from snapshot if empty':''}"></label>
       <label>Average buy price<span style="display:flex;gap:6px"><input type="number" step="any" name="avgPrice" value="${p.avgPrice??''}" style="flex:1"><select name="priceCcy" style="width:90px">${opt(['EUR','USD','INR','GBP','CHF','JPY','HKD'],p.priceCcy||'EUR')}</select></span></label></div>
     <div class="row2"><label>Cost basis € (total incl. fees)<input type="number" step="any" name="costEUR" value="${p.costEUR??''}" placeholder="auto from quantity × buy price"></label>
       <label>First buy date<input type="date" name="buyDate" value="${esc(p.buyDate||'')}"></label></div>
     <div class="row2"><label>Realised P/L € (sold parts, dividends)<input type="number" step="any" name="realizedEUR" value="${p.realizedEUR??''}"></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" name="verified" ${p.verified?'checked':''}> Quantity and cost checked against broker</span></label></div>
+    </div>
     <label>Notes<input type="text" name="notes" value="${esc(p.notes||'')}" placeholder="Thesis, target, reminders…"></label>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" type="submit">${ex?'Save changes':'Add holding'}</button>
       <button class="btn ghost" type="button" id="fBack">All holdings</button>${ex?'<button class="btn danger" type="button" id="fDel">Delete</button>':''}</div>
@@ -1004,22 +1026,25 @@ function openForm(id){
     $('symInfo').innerHTML=!sym?'':q?`<span class="up">✓ Priced:</span> ${esc(q.n)} · ${esc(q.x||'')} · last ${fmtN(q.p,2)} ${esc(q.cur)}`:'<span style="color:var(--warn)">Not priced yet.</span> It gets prices on the next update if the DATA_TOKEN secret is set, otherwise add it to data/universe.json.';
     if(q&&!f.name.value)f.name.placeholder=q.n;if(q&&!f.avgPrice.value&&q.cur)f.priceCcy.value=q.cur};
   f.symbol.oninput=info;info();
+  const wt=()=>{const w=f.watch.checked;$('holdOnly').style.display=$('holdOnly2').style.display=w?'none':''};f.watch.onchange=wt;wt();
   f.account.onchange=()=>{$('newAccRow').style.display=f.account.value==='__new'?'grid':'none'};
   const autoCost=()=>{const sh=+f.shares.value,ap=+f.avgPrice.value;if(sh>0&&ap>0&&!f.costEUR.dataset.touched){const fx=fxNow(f.priceCcy.value)||1;f.costEUR.placeholder='≈ '+fmtN(sh*ap/fx,2)+' € at today\'s FX'}};
   f.shares.oninput=f.avgPrice.oninput=f.priceCcy.onchange=autoCost;f.costEUR.oninput=()=>f.costEUR.dataset.touched=1;autoCost();
   if(ex)$('fDel').onclick=async()=>{if(!$('fDel').dataset.sure){$('fDel').dataset.sure=1;$('fDel').textContent='Tap again to delete';return}
     H.positions=H.positions.filter(x=>x!==ex);await persist();build();render();closeAll()};
   f.onsubmit=async e=>{e.preventDefault();
-    let acc=f.account.value;
-    if(acc==='__new'){acc=f.newAcc.value.trim();if(!acc){toast('Name the new account');return}
+    let acc=f.account.value;const isW=f.watch.checked;
+    if(isW)acc='Watchlist';
+    else if(acc==='__new'){acc=f.newAcc.value.trim();if(!acc){toast('Name the new account');return}
       H.accounts=accList();if(!H.accounts.some(a=>a.name===acc))H.accounts.push({name:acc,broker:f.newBroker.value.trim()||acc,owner:f.newOwner.value.trim()||'Me'})}
     const num=v=>v===''?null:+v;const sym=f.symbol.value.trim().toUpperCase();const q=S.P.q[sym];
     let cost=num(f.costEUR.value);const sh=num(f.shares.value),ap=num(f.avgPrice.value);
     if(cost==null&&sh&&ap){cost=Math.round(sh*ap/(fxNow(f.priceCcy.value)||1)*100)/100}
-    const o={...(ex||{}),symbol:sym,name:f.name.value.trim()||(q&&q.n)||sym,account:acc,type:f.type.value,sector:f.sector.value.trim()||'Unclassified',region:f.region.value.trim()||'Unclassified',
-      shares:sh,avgPrice:ap,priceCcy:f.priceCcy.value,costEUR:cost,buyDate:f.buyDate.value||null,realizedEUR:num(f.realizedEUR.value)||0,notes:f.notes.value.trim(),verified:f.verified.checked};
+    const o={...(ex||{}),watch:isW||undefined,symbol:sym,name:f.name.value.trim()||(q&&q.n)||sym,account:acc,type:f.type.value,sector:f.sector.value.trim()||'Unclassified',region:f.region.value.trim()||'Unclassified',
+      shares:isW?null:sh,avgPrice:isW?null:ap,priceCcy:f.priceCcy.value,costEUR:cost,buyDate:f.buyDate.value||null,realizedEUR:num(f.realizedEUR.value)||0,notes:f.notes.value.trim(),verified:f.verified.checked};
+    if(isW){o.costEUR=null;o.snapValueEUR=null;o.realizedEUR=0}
     if(ex)H.positions[H.positions.indexOf(ex)]=o;else H.positions.push(o);
-    H.positions=uniqIds(H.positions);await persist();build();render();closeAll();toast(ex?'Holding updated':'Holding added')};
+    H.positions=uniqIds(H.positions);await persist();build();render();closeAll();toast(isW?'Watching '+sym:ex?'Holding updated':'Holding added')};
   f.symbol.focus();
 }
 
