@@ -123,7 +123,7 @@ def private_symbols():
         j = json.loads(get(f"https://api.github.com/repos/{repo}/contents/{path}",
                            headers={"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json"}))
         h = json.loads(base64.b64decode(j["content"]).decode("utf-8"))
-        syms = [p["symbol"] for p in h.get("positions", []) if p.get("symbol") and not p.get("closed")]
+        syms = [p["symbol"] for p in h.get("positions", []) if p.get("symbol") and not p.get("closed") and not p.get("manual")]
         log(f"private repo: {len(syms)} symbols")
         return syms
     except Exception as e:
