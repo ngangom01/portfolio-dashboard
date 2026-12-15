@@ -159,7 +159,7 @@ table.h th.sorted{color:var(--gold2)}
 table.h td{padding:9px 10px;border-top:1px solid var(--line2);text-align:right;white-space:nowrap;font-family:var(--num);font-variant-numeric:tabular-nums}
 table.h tbody tr.row{cursor:pointer;transition:background .15s}
 table.h tbody tr.row:hover td{background:rgba(var(--acc-rgb),.06)}
-table.h td .n{font-family:var(--sans);font-weight:600;max-width:220px;overflow:hidden;text-overflow:ellipsis;display:block}
+table.h td .n{font-family:var(--sans);font-weight:600;min-width:170px;max-width:260px;white-space:normal;line-height:1.3;display:block}
 table.h td .s{font-family:var(--sans);font-size:11px;color:var(--muted);display:block}
 table.h tr.grp td{background:rgba(var(--acc-rgb),.07);font-weight:700;color:var(--gold2);border-top:1px solid var(--line)}
 table.h tr.grp td:first-child{background:color-mix(in srgb,var(--surface) 85%,rgb(var(--acc-rgb)))}
@@ -237,6 +237,30 @@ table.h tr.tot td{font-weight:800;border-top:1px solid var(--line);background:va
 .empty{text-align:center;padding:60px 20px;max-width:620px;margin:0 auto}
 .empty h2{margin-bottom:10px}
 .empty p{color:var(--muted);margin-bottom:18px}
+#hcards,.msort{display:none}
+.hcard{border:1px solid var(--line2);border-radius:14px;padding:12px;margin-top:8px;background:rgba(255,255,255,.015);cursor:pointer}
+.hc-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.hc-name{font-weight:600;font-size:14.5px;line-height:1.3;min-width:0}
+.hc-name small,.hc-val small,.hgrp small{display:block;font-weight:500;font-size:11.5px;color:var(--muted);margin-top:2px}
+.hc-val{text-align:right;flex:none}.hc-val b{font-size:15px}
+.hc-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
+.hc-grid span{display:block;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-family:var(--sans)}
+.hc-grid b{font-size:13.5px}
+.hc-loc{font-size:12px;color:var(--muted);margin-top:8px}
+.hc-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap}
+.hgrp{display:flex;justify-content:space-between;gap:10px;margin-top:16px;padding:10px 12px;border-radius:12px;background:rgba(var(--acc-rgb),.08);border:1px solid var(--line);color:var(--gold2)}
+.hgrp b{color:var(--text)}
+.sheet-x{display:none}
+@media (max-width:640px){
+  #hcards{display:block}.msort{display:flex;gap:8px;align-items:center;margin-bottom:4px}.msort label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  #pg-holdings .tbl-wrap{display:none}
+  .drawer,.modal{padding-bottom:110px}
+  .modal{inset:0;transform:none;width:100vw;max-height:none;height:100%;border-radius:0;border:0}
+  body.sheet-open .sheet-x{display:flex;position:fixed;left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));z-index:80;
+    align-items:center;gap:8px;padding:0 26px;height:52px;border-radius:999px;border:1px solid rgba(var(--acc-rgb),.5);
+    background:color-mix(in srgb,var(--surface2) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:var(--text);
+    font:600 15px var(--sans);box-shadow:0 8px 30px rgba(0,0,0,.5),0 0 18px rgba(var(--acc-rgb),.25);cursor:pointer}
+}
 footer{margin-top:40px;color:var(--faint);font-size:11.5px;line-height:1.6}
 
 @media (max-width:1050px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.ret-strip{grid-template-columns:repeat(4,minmax(0,1fr))}.g-hero,.g-main,.g3{grid-template-columns:minmax(0,1fr)}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -284,6 +308,7 @@ footer{margin-top:40px;color:var(--faint);font-size:11.5px;line-height:1.6}
 <aside class="drawer" id="drawer" aria-label="Holding details"></aside>
 <div class="modal" id="modal" role="dialog" aria-label="Holdings and settings"></div>
 <div class="toast" id="toast"></div>
+<button class="sheet-x" id="sheetX" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg>Close</button>
 
 <script>
 'use strict';
@@ -324,6 +349,23 @@ const S={
 
 const accList=()=>{const H=S.H||{};const a=(H.accounts||[]).map(x=>typeof x==='string'?{name:x}:x).filter(x=>x.name!=='Watchlist');(H.positions||[]).forEach(p=>{if(p.watch)return;const n=p.account||'Unassigned';if(!a.some(x=>x.name===n))a.push({name:n})});return a};
 const accInfo=n=>accList().find(x=>x.name===n)||{name:n};
+const blank=v=>v==null||v==='';
+const CCYSYM={EUR:'€',USD:'$',INR:'₹',GBP:'£',JPY:'¥',CHF:'CHF ',HKD:'HK$'};
+const fmtC=(v,c,d=0)=>v==null||!isFinite(v)?'—':c==='EUR'?fmtE(v,d):(v<0?'−':'')+(CCYSYM[c]||c+' ')+new Intl.NumberFormat(c==='INR'?'en-IN':'en-IE',{minimumFractionDigits:d,maximumFractionDigits:d}).format(Math.abs(v));
+const fmtSC=(v,c,d=0)=>v==null||!isFinite(v)?'—':(v>0?'+':'')+fmtC(v,c,d);
+/* Cost model. priceCcy = currency the holding was bought in (INR at Zerodha).
+   costLocal = total cost in that currency (or avg price × quantity).
+   costEUR   = what it cost in euros: typed in, or costLocal at the FX rate of the buy date (today's rate if no date).
+   costSource 'yahoo-eur' = euro cost from the Yahoo export; the INR cost is then estimated at the export date's rate. */
+function costModel(p,h,snapDay){
+  const cc=h.priceCcy||'EUR';p.costCcy=cc;
+  let cl=blank(h.costLocal)?null:+h.costLocal;
+  if(cl==null&&h.avgPrice>0&&h.shares>0)cl=h.avgPrice*h.shares;
+  if(cl==null&&cc!=='EUR'&&!blank(h.costEUR)&&h.costSource==='yahoo-eur'){const f=fxAt(cc,snapDay);if(f){cl=h.costEUR*f;p.costLocalEst=true}}
+  let ce=blank(h.costEUR)||h.costEURAuto?null:+h.costEUR;
+  if(ce==null&&cl!=null){if(cc==='EUR')ce=cl;else{const bd=h.buyDate?dayNum(Date.parse(h.buyDate+'T12:00:00Z')/1000):null;const f=bd?fxAt(cc,bd):fxNow(cc);if(f){ce=cl/f;p.costEURBasis=bd?'buy date':'today'}}}
+  p.costLocal=cc==='EUR'?ce:cl;p.cost=ce;
+}
 /* ====================================================================== series helpers */
 const _ser={};
 function unpack(o){const d=[],c=[];if(!o||!o.c)return {d,c};let x=o.d0;for(let i=0;i<o.c.length;i++){if(i)x+=o.dd[i-1];d.push(x);c.push(o.c[i])}return {d,c}}
@@ -355,7 +397,12 @@ function build(){
       else{p.shares=0;p.noQty=true}
       p.value=p.shares*p.pxE; p.prevValue=p.shares*p.pcE; p.dayE=p.value-p.prevValue; p.dayP=p.pcE?p.pxE/p.pcE-1:0;
     }else{p.shares=+h.shares||0;p.value=h.snapValueEUR||0;p.prevValue=p.value;p.dayE=0;p.dayP=0;p.pxE=null;p.noQty=!(h.shares>0)&&!h.snapValueEUR}
-    p.cost=h.costEUR==null||h.costEUR===''?null:+h.costEUR; p.pl=p.cost==null?null:p.value-p.cost; p.plP=p.cost?p.pl/p.cost:null; p.realized=+h.realizedEUR||0;
+    costModel(p,h,snapDay);
+    p.pl=p.cost==null?null:p.value-p.cost; p.plP=p.cost?p.pl/p.cost:null; p.realized=+h.realizedEUR||0;
+    // the same in the currency it was bought in (e.g. INR at Zerodha)
+    if(p.ok&&p.costCcy!=='EUR'&&p.costCcy===p.ccy){p.valueLocal=p.shares*p.px;p.prevLocal=p.shares*(p.q.pc||p.px);
+      if(p.costLocal!=null){p.plLocal=p.valueLocal-p.costLocal;p.plLocalP=p.costLocal?p.plLocal/p.costLocal:null;
+        if(p.pl!=null)p.fxEff=p.pl-p.plLocal/fxNow(p.costCcy)}}
     pos.push(p);
   }
   const watch=pos.filter(p=>p.watch);for(let i=pos.length-1;i>=0;i--)if(pos[i].watch)pos.splice(i,1);
@@ -678,6 +725,11 @@ const keyOf=(p,g)=>g==='account'?(p.account||'Unassigned'):g==='security'?short(
 function groupAgg(g,list=S.M.pos){const m=new Map();for(const p of list){const k=keyOf(p,g);const x=m.get(k)||{key:k,value:0,prev:0,day:0,cost:0,n:0,items:[]};
   x.value+=p.value;x.prev+=p.prevValue;x.day+=p.dayE;x.cost+=p.cost==null?p.value:p.cost;x.n++;x.items.push(p);m.set(k,x)}return [...m.values()].sort((a,b)=>b.value-a.value)}
 
+/* native-currency subtotal when a whole group is in one foreign currency (e.g. Zerodha in INR) */
+function grpLocalVals(g){const c=g.items[0]&&g.items[0].costCcy;if(!c||c==='EUR'||!g.items.every(p=>p.costCcy===c&&p.valueLocal!=null))return null;
+  const v=g.items.reduce((s,p)=>s+p.valueLocal,0),pv=g.items.reduce((s,p)=>s+p.prevLocal,0),withC=g.items.filter(p=>p.costLocal!=null);
+  const cl=withC.reduce((s,p)=>s+p.costLocal,0),vl=withC.reduce((s,p)=>s+p.valueLocal,0);return {c,v,day:v-pv,dayP:pv?v/pv-1:0,pl:withC.length?vl-cl:null,plP:cl?vl/cl-1:null}}
+function grpLocal(g){const x=grpLocalVals(g);return x?`<span class="s">${fmtC(x.v,x.c)}</span>`:''}
 /* ---------------- holdings */
 const COLS=[['name','Holding'],['account','Account'],['w','Weight'],['value','Value'],['dayP','Day'],['per','Period'],['pl','Unrealised'],['plP','P/L %'],['spark','3M trend'],['score','Momentum'],['rsi','RSI'],['offHi','vs 52w high'],['sig','Signals']];
 function rHoldings(){
@@ -692,11 +744,15 @@ function rHoldings(){
     <div class="toolbar"><label>Account</label><div class="chips">${accs.map(a=>`<button class="chip ${S.fAcc.includes(a)?'on':''}" data-fa="${esc(a)}">${esc(a)}</button>`).join('')}</div>
       <label style="margin-left:8px">Type</label><div class="chips">${types.map(a=>`<button class="chip ${S.fType.includes(a)?'on':''}" data-ft="${esc(a)}">${esc(a)}</button>`).join('')}</div>
       ${S.fAcc.length||S.fType.length?'<button class="chip" id="fclr">Clear ✕</button>':''}</div>
-    <div class="tbl-wrap"><table class="h" id="ht"></table></div>
+    <div class="msort"><label>Sort</label><select id="hs">${[['value','Value'],['dayP','Day move'],['per','Period return'],['plP','P/L %'],['pl','P/L €'],['score','Momentum'],['w','Weight'],['name','Name']].map(([k,l])=>`<option value="${k}" ${S.sort.k===k?'selected':''}>${l}</option>`).join('')}</select>
+      <button class="chip" id="hsd">${S.sort.d>0?'▲ Low first':'▼ High first'}</button></div>
+    <div class="tbl-wrap"><table class="h" id="ht"></table></div><div id="hcards"></div>
     <p class="note">Click a column to sort, a row for details. Period column follows the period buttons. Momentum blends 1M, 3M and 1Y return ranks with trend (price vs 50- and 200-day averages), 0–100.</p>
   </div>`;
   $('hq').oninput=e=>{S.q=e.target.value;drawTable()};
   $('hg').onchange=e=>{S.groupBy=e.target.value;save('groupBy',S.groupBy);drawTable()};
+  $('hs').onchange=e=>{const k=e.target.value;S.sort={k,d:k==='name'?1:-1};save('sort',S.sort);rHoldings()};
+  $('hsd').onclick=()=>{S.sort={...S.sort,d:-S.sort.d};save('sort',S.sort);rHoldings()};
   bindPer(el,k=>{S.period=k;save('period',k);rHoldings()});
   el.querySelectorAll('[data-fa]').forEach(b=>b.onclick=()=>{const a=b.dataset.fa;S.fAcc=S.fAcc.includes(a)?S.fAcc.filter(x=>x!==a):[...S.fAcc,a];save('fAcc',S.fAcc);rHoldings()});
   el.querySelectorAll('[data-ft]').forEach(b=>b.onclick=()=>{const a=b.dataset.ft;S.fType=S.fType.includes(a)?S.fType.filter(x=>x!==a):[...S.fType,a];save('fType',S.fType);rHoldings()});
@@ -715,13 +771,13 @@ function drawTable(){
   const cols=S.groupBy==='account'?COLS.filter(c=>c[0]!=='account'):COLS;
   const head=`<thead><tr>${cols.map(([c,l])=>`<th data-k="${c}" class="${c===k?'sorted':''}">${l}${c===k?(d>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead>`;
   const row=p=>{const r=p.ret[S.period];return `<tr class="row" data-id="${esc(p.id)}">
-    <td><span class="n">${esc(short(p.name))}</span><span class="s">${esc(p.symbol)} · ${esc(p.type)} · ${esc(p.ccy)}${p.verified?' · ✓':''}</span></td>
+    <td><span class="n">${esc(p.name)}</span><span class="s">${esc(p.symbol)} · ${esc(p.type)} · ${esc(p.ccy)}${p.verified?' · ✓':''}</span></td>
     ${S.groupBy==='account'?'':`<td style="font-family:var(--sans);color:var(--muted)">${esc(p.account||'Unassigned')}</td>`}
     <td>${fmtPu(p.w)}<span class="wbar"><i style="width:${Math.min(100,p.w*400)}%"></i></span></td>
-    <td><b>${p.implied&&!p.verified?'≈ ':''}${fmtE(p.value)}</b></td>
+    <td><b>${p.implied&&!p.verified?'≈ ':''}${fmtE(p.value)}</b>${p.valueLocal!=null?`<span class="s">${fmtC(p.valueLocal,p.costCcy)}</span>`:''}</td>
     <td class="${cls(p.dayP)}">${fmtP(p.dayP,2)}<span class="s">${fmtSE(p.dayE)}</span></td>
     <td class="${cls(r)}">${fmtP(r)}<span class="s">${p.retE&&p.retE[S.period]!=null?fmtSE(p.retE[S.period]):''}</span></td>
-    <td class="${cls(p.pl)}">${p.pl==null?'—':fmtSE(p.pl)}</td><td class="${cls(p.plP)}">${fmtP(p.plP,0)}</td>
+    <td class="${cls(p.pl)}">${p.pl==null?'—':fmtSE(p.pl)}${p.plLocal!=null?`<span class="s">${fmtSC(p.plLocal,p.costCcy)}</span>`:''}</td><td class="${cls(p.plP)}">${fmtP(p.plP,0)}${p.plLocalP!=null?`<span class="s ${cls(p.plLocalP)}">${fmtP(p.plLocalP,0)} in ${p.costCcy}</span>`:''}</td>
     <td>${spark(p.spark)}</td>
     <td>${p.score!=null?`<span class="score">${p.score}<i><b style="width:${p.score}%;background:${p.score>=70?css('--up'):p.score<=35?css('--down'):css('--gold')}"></b></i></span>`:'—'}</td>
     <td class="${p.rsi>=70?'down':p.rsi<=30?'up':''}">${fmtN(p.rsi,0)}</td><td class="${cls(p.offHi)}">${fmtP(p.offHi,0)}</td>
@@ -730,16 +786,33 @@ function drawTable(){
   if(S.groupBy==='none')body=list.map(row).join('');
   else for(const g of groupAgg(S.groupBy,list)){
     const gr=g.items.reduce((s,p)=>{const r=p.ret[S.period];if(r!=null){s.a+=p.value;s.b+=p.value/(1+r)}return s},{a:0,b:0});
-    body+=`<tr class="grp"><td>${esc(g.key)} <span class="mut" style="font-weight:500">· ${g.n}</span></td>${S.groupBy==='account'?'':'<td></td>'}<td>${fmtPu(tot?g.value/tot:0)}</td><td>${fmtE(g.value)}</td>
+    body+=`<tr class="grp"><td>${esc(g.key)} <span class="mut" style="font-weight:500">· ${g.n}</span></td>${S.groupBy==='account'?'':'<td></td>'}<td>${fmtPu(tot?g.value/tot:0)}</td><td>${fmtE(g.value)}${grpLocal(g)}</td>
       <td class="${cls(g.day)}">${fmtP(g.prev?g.day/g.prev:0,2)}<span class="s">${fmtSE(g.day)}</span></td><td class="${cls(gr.a-gr.b)}">${fmtP(gr.b?gr.a/gr.b-1:null)}</td>
       <td class="${cls(g.value-g.cost)}">${fmtSE(g.value-g.cost)}</td><td class="${cls(g.value-g.cost)}">${fmtP(g.cost?(g.value-g.cost)/g.cost:null,0)}</td><td colspan="5"></td></tr>`+g.items.map(row).join('')}
   const tc=list.reduce((s,p)=>s+(p.cost==null?p.value:p.cost),0),td=list.reduce((s,p)=>s+p.dayE,0),tp=list.reduce((s,p)=>s+p.prevValue,0);
   body+=`<tr class="tot"><td>Total · ${list.length}</td>${S.groupBy==='account'?'':'<td></td>'}<td>100%</td><td>${fmtE(tot)}</td><td class="${cls(td)}">${fmtP(tp?td/tp:0,2)}<span class="s">${fmtSE(td)}</span></td><td></td><td class="${cls(tot-tc)}">${fmtSE(tot-tc)}</td><td class="${cls(tot-tc)}">${fmtP(tc?(tot-tc)/tc:0,0)}</td><td colspan="5"></td></tr>`;
   $('ht').innerHTML=head+'<tbody>'+body+'</tbody>';
+  drawCards(list,tot);
   $('ht').querySelectorAll('th').forEach(th=>th.onclick=()=>{const kk=th.dataset.k;S.sort={k:kk,d:S.sort.k===kk?-S.sort.d:(kk==='name'||kk==='account'?1:-1)};save('sort',S.sort);drawTable()});
   bindSyms($('ht'));
 }
 
+function drawCards(list,tot){
+  const card=p=>{const r=p.ret[S.period];return `<div class="hcard" data-id="${esc(p.id)}">
+    <div class="hc-top"><div class="hc-name">${esc(p.name)}<small>${esc(p.symbol)}${S.groupBy==='account'?'':' · '+esc(p.account||'Unassigned')} · ${esc(p.type)}${p.verified?' · ✓':''}</small></div>
+      <div class="hc-val num"><b>${p.implied&&!p.verified?'≈ ':''}${fmtE(p.value)}</b>${p.valueLocal!=null?`<small class="mut">${fmtC(p.valueLocal,p.costCcy)}</small>`:''}<small class="${cls(p.dayP)}">${fmtP(p.dayP,2)} today</small></div></div>
+    <div class="hc-grid num">
+      <div><span>${S.period}</span><b class="${cls(r)}">${fmtP(r)}</b></div>
+      <div><span>P/L</span><b class="${cls(p.pl)}">${p.pl==null?'—':kfmt(p.pl)}</b></div>
+      <div><span>P/L %</span><b class="${cls(p.plP)}">${fmtP(p.plP,0)}</b></div>
+      <div><span>Weight</span><b>${fmtPu(p.w)}</b></div></div>
+    ${p.plLocal!=null?`<div class="hc-loc num">In ${p.costCcy}: <b class="${cls(p.plLocal)}">${fmtSC(p.plLocal,p.costCcy)} (${fmtP(p.plLocalP,1)})</b>${p.fxEff!=null?` · FX effect <b class="${cls(p.fxEff)}">${fmtSE(p.fxEff)}</b>`:''}</div>`:''}
+    <div class="hc-foot">${spark(p.spark,84,22)}<span>${p.tags.slice(0,3).map(t=>`<span class="tag ${t[1]}">${t[0]}</span>`).join('')}</span></div></div>`};
+  const grp=g=>{const x=grpLocalVals(g),pl=g.value-g.cost;return `<div class="hgrp"><div><b>${esc(g.key)}</b> <span class="mut">· ${g.n}</span><small class="num">${fmtPu(tot?g.value/tot:0)} · P/L <span class="${cls(pl)}">${kfmt(pl)}</span></small></div>
+    <div class="num" style="text-align:right"><b>${fmtE(g.value)}</b>${x?`<small class="mut">${fmtC(x.v,x.c)}</small>`:''}<small class="${cls(g.day)}">${fmtP(g.prev?g.day/g.prev:0,2)}</small></div></div>`};
+  let h='';if(S.groupBy==='none')h=list.map(card).join('');else for(const g of groupAgg(S.groupBy,list))h+=grp(g)+g.items.map(card).join('');
+  $('hcards').innerHTML=h;bindSyms($('hcards'));
+}
 /* ---------------- signals */
 function bySecurity(list){const m=new Map(),out=[];
   for(const p of list){const c=m.get(p.symbol);
@@ -896,10 +969,15 @@ function openDetail(id){
     ${p.watch?'<p class="note" style="margin-top:6px"><span class="tag t-info">Watchlist</span> Tracked only, not part of your portfolio totals.</p>':''}
     <div class="dstat">
       <div><span>Value</span><b>${fmtE(p.value)}</b></div><div><span>Weight</span><b>${fmtPu(p.w)}</b></div><div><span>Shares ${p.implied?'≈':''}</span><b>${fmtN(p.shares,p.shares<10?3:1)}</b></div>
-      <div><span>Cost</span><b>${fmtE(p.cost)}</b></div><div><span>Unrealised</span><b class="${cls(p.pl)}">${p.pl==null?'—':fmtSE(p.pl)}</b></div><div><span>P/L %</span><b class="${cls(p.plP)}">${fmtP(p.plP,1)}</b></div>
+      <div><span>Cost${p.costEURBasis?' (FX '+p.costEURBasis+')':''}</span><b>${fmtE(p.cost)}</b></div><div><span>Unrealised</span><b class="${cls(p.pl)}">${p.pl==null?'—':fmtSE(p.pl)}</b></div><div><span>P/L %</span><b class="${cls(p.plP)}">${fmtP(p.plP,1)}</b></div>
       <div><span>Momentum</span><b>${p.score??'—'}</b></div><div><span>RSI 14</span><b>${fmtN(p.rsi,0)}</b></div><div><span>Vol 3M</span><b>${fmtPu(p.vol3m,0)}</b></div>
       <div><span>52w high</span><b>${fmtN(p.hi52,2)}</b></div><div><span>52w low</span><b>${fmtN(p.lo52,2)}</b></div><div><span>Beta</span><b>${fmtN(p.beta,2)}</b></div>
     </div>
+    ${p.valueLocal!=null?`<div class="card" style="padding:12px;margin-bottom:12px"><div class="eyebrow">In ${p.costCcy} – the currency it was bought in</div>
+      <div class="dstat" style="margin:8px 0 0"><div><span>Value</span><b>${fmtC(p.valueLocal,p.costCcy)}</b></div><div><span>Cost${p.costLocalEst?' ≈':''}</span><b>${fmtC(p.costLocal,p.costCcy)}</b></div>
+      <div><span>P/L</span><b class="${cls(p.plLocal)}">${p.plLocal==null?'—':fmtSC(p.plLocal,p.costCcy)}</b></div><div><span>P/L %</span><b class="${cls(p.plLocalP)}">${fmtP(p.plLocalP,1)}</b></div>
+      <div><span>FX effect €</span><b class="${cls(p.fxEff)}">${p.fxEff==null?'—':fmtSE(p.fxEff)}</b></div><div><span>Avg buy</span><b>${p.avgPrice?fmtC(p.avgPrice,p.costCcy,2):p.costLocal&&p.shares?'≈ '+fmtC(p.costLocal/p.shares,p.costCcy,2):'—'}</b></div></div>
+      <p class="note" style="margin-top:8px">FX effect = how much the ${p.costCcy}/EUR rate added to or took from your euro result.${p.costLocalEst?' Cost in '+p.costCcy+' is estimated from the Yahoo export – enter your average buy price from the broker to make it exact.':''}${p.costEURBasis==='today'?' Add the buy date to measure the FX effect from your purchase.':''}</p></div>`:''}
     <div class="ret-strip" style="grid-template-columns:repeat(4,minmax(0,1fr))">${PERIODS.map(([k])=>`<div class="ret"><span>${k}</span><b class="${cls(p.ret[k])}">${fmtP(p.ret[k])}</b></div>`).join('')}</div>
     <div class="ch mt"><div class="eyebrow">Price with 50- and 200-day averages (${esc(p.ccy)})</div><div class="seg" id="drr">${['3M','1Y','3Y','5Y'].map(k=>`<button data-r="${k}" class="${k==='1Y'?'on':''}">${k}</button>`).join('')}</div></div>
     <div class="chart"><canvas id="cDet"></canvas></div>
@@ -910,7 +988,7 @@ function openDetail(id){
   const lots=p.watch?[]:S.M.pos.filter(x=>x.symbol===p.symbol&&x!==p);
   if(lots.length)dr.insertAdjacentHTML('beforeend',`<div class="eyebrow mt">Also held in</div><div class="mv mt">${lots.map(x=>`<div class="nm" data-id="${esc(x.id)}">${esc(x.account)}</div><div class="r">${fmtE(x.value)}</div><div class="r ${cls(x.pl)}" style="font-weight:500">${x.pl==null?'—':fmtSE(x.pl)}</div>`).join('')}</div>`);
   bindSyms(dr);
-  dr.classList.add('on');$('scrim').classList.add('on');
+  dr.classList.add('on');$('scrim').classList.add('on');sheetOpened();
   $('dx').onclick=closeAll;$('dedit').onclick=()=>{closeAll();openForm(p.id)};
   const draw=rng=>{if(S.charts.det)S.charts.det.destroy();if(!p.ok)return;const s=ser(p.symbol);const n={'3M':66,'1Y':255,'3Y':760,'5Y':1300}[rng];
     const c=s.c,i0=Math.max(0,c.length-n);const ma=(k,i)=>i>=k-1?mean(c.slice(i-k+1,i+1)):null;
@@ -922,7 +1000,12 @@ function openDetail(id){
         scales:{x:{grid:{display:false},ticks:{maxTicksLimit:5,maxRotation:0}},y:{position:'right',grid:{color:css('--line2')}}}}})};
   draw('1Y');dr.querySelectorAll('#drr button').forEach(b=>b.onclick=()=>{dr.querySelectorAll('#drr button').forEach(x=>x.classList.toggle('on',x===b));draw(b.dataset.r)});
 }
-function closeAll(){$('drawer').classList.remove('on');$('modal').classList.remove('on');$('scrim').classList.remove('on')}
+/* panels: a big Close button at the bottom on phones, and the phone's back gesture closes them */
+let sheetPushed=false,ignorePop=false;
+function sheetOpened(){document.body.classList.add('sheet-open');if(!sheetPushed){try{history.pushState({sheet:1},'');sheetPushed=true}catch(e){}}}
+function hideSheets(){$('drawer').classList.remove('on');$('modal').classList.remove('on');$('scrim').classList.remove('on');document.body.classList.remove('sheet-open')}
+function closeAll(){hideSheets();setTimeout(()=>{if(sheetPushed&&!document.body.classList.contains('sheet-open')){sheetPushed=false;ignorePop=true;history.back()}},0)}
+window.addEventListener('popstate',()=>{if(ignorePop){ignorePop=false;return}if(sheetPushed){sheetPushed=false;hideSheets()}});
 
 /* ---------------- settings / holdings editor */
 function openSettings(focusSym){
@@ -958,7 +1041,7 @@ function openSettings(focusSym){
       <label>Benchmark<select id="bSel">${Object.entries(S.P.bench||{}).map(([k,v])=>`<option value="${esc(k)}" ${k===S.bench?'selected':''}>${esc(v)} (${esc(k)})</option>`).join('')}</select></label>
       <label>Risk-free rate % (for Sharpe)<input type="number" step="0.1" id="rfIn" value="${S.rf}"></label></div></div>
   </div>`;
-  m.classList.add('on');$('scrim').classList.add('on');$('thSel').value=S.theme;
+  m.classList.add('on');$('scrim').classList.add('on');sheetOpened();$('thSel').value=S.theme;
   $('mx').onclick=closeAll;
   const readRows=()=>uniqIds([...m.querySelectorAll('#edt tbody tr')].map(r=>{const o={...(H.positions[+r.dataset.i]||{})};
     r.querySelectorAll('[data-f]').forEach(inp=>{const f=inp.dataset.f;let v=inp.value.trim();if(['shares','costEUR','realizedEUR'].includes(f))v=v===''?null:+v;o[f]=v===''?null:v});
@@ -990,7 +1073,7 @@ function uniqIds(list){const seen={};return list.map(o=>{let id=o.symbol+'@'+o.a
 /* ---------------- add / edit one holding */
 function openForm(id,asWatch){
   const H=S.H,m=$('modal');const ex=id?H.positions.find(p=>(p.id||p.symbol+'@'+p.account)===id):null;
-  const p=ex?{...ex}:{watch:!!asWatch,symbol:'',name:'',account:(accList()[0]||{}).name||'',type:'Stock',sector:'',region:'',shares:null,avgPrice:null,priceCcy:'EUR',costEUR:null,buyDate:'',realizedEUR:0,notes:'',verified:false};
+  const p=ex?{...ex}:{watch:!!asWatch,symbol:'',name:'',account:(accList()[0]||{}).name||'',priceCcy:(accList()[0]||{}).ccy||'EUR',type:'Stock',sector:'',region:'',shares:null,avgPrice:null,priceCcy:'EUR',costEUR:null,buyDate:'',realizedEUR:0,notes:'',verified:false};
   const accs=accList(),uniq=k=>[...new Set(H.positions.map(x=>x[k]).filter(Boolean))].sort();
   const opt=(a,v)=>a.map(x=>`<option value="${esc(x)}" ${x===v?'selected':''}>${esc(x)}</option>`).join('');
   m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>${ex?(p.watch?'Edit watchlist ticker':'Edit holding'):(p.watch?'Track a ticker':'Add holding')}</h2>
@@ -1011,8 +1094,10 @@ function openForm(id,asWatch){
     <div id="holdOnly2">
     <div class="row2"><label>Quantity (shares / units)<input type="number" step="any" name="shares" value="${p.shares??''}" placeholder="${p.snapValueEUR?'estimated from snapshot if empty':''}"></label>
       <label>Average buy price<span style="display:flex;gap:6px"><input type="number" step="any" name="avgPrice" value="${p.avgPrice??''}" style="flex:1"><select name="priceCcy" style="width:90px">${opt(['EUR','USD','INR','GBP','CHF','JPY','HKD'],p.priceCcy||'EUR')}</select></span></label></div>
-    <div class="row2"><label>Cost basis € (total incl. fees)<input type="number" step="any" name="costEUR" value="${p.costEUR??''}" placeholder="auto from quantity × buy price"></label>
+    <div class="row2"><label><span id="clLbl">Total cost</span><input type="number" step="any" name="costLocal" value="${(p.priceCcy||'EUR')==='EUR'?(p.costEUR??''):(p.costLocal??'')}" placeholder="auto: quantity × buy price"></label>
       <label>First buy date<input type="date" name="buyDate" value="${esc(p.buyDate||'')}"></label></div>
+    <div class="row2" id="ceRow"><label>Cost in € (optional)<input type="number" step="any" name="costEUR" value="${p.costEURAuto||p.costSource==='yahoo-eur'?'':(p.costEUR??'')}" placeholder="${p.costSource==='yahoo-eur'&&p.costEUR?'Yahoo export: '+fmtN(p.costEUR,2)+' €':'auto: at the FX rate of the buy date'}"></label>
+      <p class="note" style="align-self:end;margin:0">Leave empty and the euro cost is worked out from the buy-date exchange rate, so the dashboard can show the currency effect separately.</p></div>
     <div class="row2"><label>Realised P/L € (sold parts, dividends)<input type="number" step="any" name="realizedEUR" value="${p.realizedEUR??''}"></label>
       <label style="align-content:end"><span style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" name="verified" ${p.verified?'checked':''}> Quantity and cost checked against broker</span></label></div>
     </div>
@@ -1020,7 +1105,7 @@ function openForm(id,asWatch){
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" type="submit">${ex?'Save changes':'Add holding'}</button>
       <button class="btn ghost" type="button" id="fBack">All holdings</button>${ex?'<button class="btn danger" type="button" id="fDel">Delete</button>':''}</div>
   </form>`;
-  m.classList.add('on');$('scrim').classList.add('on');$('mx').onclick=closeAll;$('fBack').onclick=()=>{closeAll();openSettings()};
+  m.classList.add('on');$('scrim').classList.add('on');sheetOpened();$('mx').onclick=closeAll;$('fBack').onclick=()=>{closeAll();openSettings()};
   const f=$('hf');
   const info=()=>{const sym=f.symbol.value.trim().toUpperCase();const q=S.P.q[sym];
     $('symInfo').innerHTML=!sym?'':q?`<span class="up">✓ Priced:</span> ${esc(q.n)} · ${esc(q.x||'')} · last ${fmtN(q.p,2)} ${esc(q.cur)}`:'<span style="color:var(--warn)">Not priced yet.</span> It gets prices on the next update if the DATA_TOKEN secret is set, otherwise add it to data/universe.json.';
@@ -1028,8 +1113,10 @@ function openForm(id,asWatch){
   f.symbol.oninput=info;info();
   const wt=()=>{const w=f.watch.checked;$('holdOnly').style.display=$('holdOnly2').style.display=w?'none':''};f.watch.onchange=wt;wt();
   f.account.onchange=()=>{$('newAccRow').style.display=f.account.value==='__new'?'grid':'none'};
-  const autoCost=()=>{const sh=+f.shares.value,ap=+f.avgPrice.value;if(sh>0&&ap>0&&!f.costEUR.dataset.touched){const fx=fxNow(f.priceCcy.value)||1;f.costEUR.placeholder='≈ '+fmtN(sh*ap/fx,2)+' € at today\'s FX'}};
-  f.shares.oninput=f.avgPrice.oninput=f.priceCcy.onchange=autoCost;f.costEUR.oninput=()=>f.costEUR.dataset.touched=1;autoCost();
+  const autoCost=()=>{const c=f.priceCcy.value,sh=+f.shares.value,ap=+f.avgPrice.value;$('clLbl').textContent='Total cost in '+c+' (incl. fees)';$('ceRow').style.display=c==='EUR'?'none':'';
+    f.costLocal.placeholder=sh>0&&ap>0?'auto: '+fmtC(sh*ap,c,2):'auto: quantity × buy price'};
+  f.shares.oninput=f.avgPrice.oninput=f.priceCcy.onchange=autoCost;autoCost();
+  f.account.addEventListener('change',()=>{const a=accInfo(f.account.value);if(a.ccy&&!f.avgPrice.value&&!f.costLocal.value){f.priceCcy.value=a.ccy;autoCost()}});
   if(ex)$('fDel').onclick=async()=>{if(!$('fDel').dataset.sure){$('fDel').dataset.sure=1;$('fDel').textContent='Tap again to delete';return}
     H.positions=H.positions.filter(x=>x!==ex);await persist();build();render();closeAll()};
   f.onsubmit=async e=>{e.preventDefault();
@@ -1038,10 +1125,13 @@ function openForm(id,asWatch){
     else if(acc==='__new'){acc=f.newAcc.value.trim();if(!acc){toast('Name the new account');return}
       H.accounts=accList();if(!H.accounts.some(a=>a.name===acc))H.accounts.push({name:acc,broker:f.newBroker.value.trim()||acc,owner:f.newOwner.value.trim()||'Me'})}
     const num=v=>v===''?null:+v;const sym=f.symbol.value.trim().toUpperCase();const q=S.P.q[sym];
-    let cost=num(f.costEUR.value);const sh=num(f.shares.value),ap=num(f.avgPrice.value);
-    if(cost==null&&sh&&ap){cost=Math.round(sh*ap/(fxNow(f.priceCcy.value)||1)*100)/100}
+    const sh=num(f.shares.value),ap=num(f.avgPrice.value),cc=f.priceCcy.value;
+    let cl=num(f.costLocal.value);if(cl==null&&sh&&ap)cl=Math.round(sh*ap*100)/100;
+    let ce=cc==='EUR'?cl:num(f.costEUR.value),auto=false,src=ex&&ex.costSource;
+    if(cc!=='EUR'&&ce==null){if(cl!=null){auto=true;src=undefined}else if(ex&&ex.costSource==='yahoo-eur'&&ex.priceCcy===cc){ce=ex.costEUR}}
+    if(cl!=null||cc==='EUR')src=cl!=null?undefined:src;
     const o={...(ex||{}),watch:isW||undefined,symbol:sym,name:f.name.value.trim()||(q&&q.n)||sym,account:acc,type:f.type.value,sector:f.sector.value.trim()||'Unclassified',region:f.region.value.trim()||'Unclassified',
-      shares:isW?null:sh,avgPrice:isW?null:ap,priceCcy:f.priceCcy.value,costEUR:cost,buyDate:f.buyDate.value||null,realizedEUR:num(f.realizedEUR.value)||0,notes:f.notes.value.trim(),verified:f.verified.checked};
+      shares:isW?null:sh,avgPrice:isW?null:ap,priceCcy:cc,costLocal:cc==='EUR'?null:cl,costEUR:ce,costEURAuto:auto||undefined,costSource:src,buyDate:f.buyDate.value||null,realizedEUR:num(f.realizedEUR.value)||0,notes:f.notes.value.trim(),verified:f.verified.checked};
     if(isW){o.costEUR=null;o.snapValueEUR=null;o.realizedEUR=0}
     if(ex)H.positions[H.positions.indexOf(ex)]=o;else H.positions.push(o);
     H.positions=uniqIds(H.positions);await persist();build();render();closeAll();toast(isW?'Watching '+sym:ex?'Holding updated':'Holding added')};
@@ -1057,7 +1147,7 @@ function emptyState(){
 
 /* ====================================================================== boot */
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{if(S.M)go(b.dataset.p)});
-$('scrim').onclick=closeAll;document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAll()});
+$('scrim').onclick=closeAll;$('sheetX').onclick=closeAll;document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAll()});
 $('btnSettings').onclick=()=>{if(S.H)openSettings();else emptyState()};
 $('btnAdd').onclick=()=>{if(S.H)openForm(null);else emptyState()};
 $('btnRefresh').onclick=async()=>{try{await loadPrices();if(S.H){build();render()}toast('Prices reloaded')}catch(e){toast('Could not load prices')}};
