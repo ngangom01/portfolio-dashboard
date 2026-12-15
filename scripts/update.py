@@ -214,7 +214,8 @@ def main():
             if s in oldq:
                 q[s] = oldq[s]
         time.sleep(0.25)
-    ccys = sorted({v["cur"] for v in q.values() if v.get("cur") and v["cur"] != "EUR"})
+    # currencies of priced holdings plus common ones for cash / FCNR deposits
+    ccys = sorted({v["cur"] for v in q.values() if v.get("cur") and v["cur"] != "EUR"} | {"USD", "INR", "GBP", "CHF", "JPY", "CAD", "AUD", "HKD"})
     fx, oldfx = {}, prev.get("fx", {})
     for c in ccys:
         try:
