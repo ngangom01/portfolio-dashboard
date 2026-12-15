@@ -273,6 +273,14 @@ table.h tr.tot td{font-weight:800;border-top:1px solid var(--line);background:va
 .coin{position:relative;overflow:hidden}.coin img{position:absolute;inset:0;width:100%;height:100%}
 .hgrp{display:flex;justify-content:space-between;gap:10px;margin-top:16px;padding:10px 12px;border-radius:12px;background:rgba(var(--acc-rgb),.08);border:1px solid var(--line);color:var(--gold2)}
 .hgrp b{color:var(--text)}
+[data-gk]{cursor:pointer;user-select:none;-webkit-user-select:none}
+[data-gk]:hover{filter:brightness(1.12)}
+.chev{display:inline-block;width:14px;margin-right:4px;font-size:10px;color:var(--muted);transition:transform .2s;vertical-align:1px}
+.chev.c{transform:rotate(-90deg)}
+.htot{display:flex;justify-content:space-between;gap:10px;margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);font-weight:700}
+.htot small{display:block;font-weight:500;color:var(--muted);font-size:12px;margin-top:2px}
+.gtool{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:4px 0 6px}
+.gtool label{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .sheet-x{display:none}
 @media (max-width:640px){
   #hcards{display:block}.msort{display:flex;gap:8px;align-items:center;margin-bottom:4px}.msort label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
@@ -402,6 +410,13 @@ const S={
   sync:load('sync',null),logos:load('logos',true),heroView:load('heroView','net'),sha:null,charts:{},tmPeriod:load('tmPeriod','1D'),
 };
 
+/* collapsible group headers (Holdings, Cash, My Gold): remembered per page, grouping and group */
+S.coll=load('coll',{});
+const isColl=k=>!!S.coll[k];
+const chev=k=>`<span class="chev ${isColl(k)?'c':''}" aria-hidden="true">▼</span>`;
+function bindColl(root,redraw){root.querySelectorAll('[data-gk]').forEach(e=>e.onclick=ev=>{if(ev.target.closest('a,button,input,select'))return;const k=e.dataset.gk;if(S.coll[k])delete S.coll[k];else S.coll[k]=1;save('coll',S.coll);redraw()})}
+function setColl(keys,on){keys.forEach(k=>{if(on)S.coll[k]=1;else delete S.coll[k]});save('coll',S.coll)}
+const collBtns=(id,keys)=>keys.length>1?`<span class="chips" id="${id}"><button class="chip" data-ca="1">${keys.every(isColl)?'▸ Expand all':keys.some(isColl)?'▸ Expand all':'▾ Collapse all'}</button></span>`:'';
 const accList=()=>{const H=S.H||{};const a=(H.accounts||[]).map(x=>typeof x==='string'?{name:x}:x).filter(x=>x.name!=='Watchlist');(H.positions||[]).forEach(p=>{if(p.watch)return;const n=p.account||'Unassigned';if(!a.some(x=>x.name===n))a.push({name:n})});return a};
 const accInfo=n=>accList().find(x=>x.name===n)||{name:n};
 const blank=v=>v==null||v==='';
@@ -862,7 +877,7 @@ const COLS=[['name','Holding'],['account','Account'],['w','Weight'],['value','Va
 function rHoldings(){
   const M=S.M,el=$('pg-holdings');
   const accs=[...new Set(M.pos.map(p=>p.account||'Unassigned'))],types=[...new Set(M.pos.map(p=>p.type||'Other'))];
-  el.innerHTML=`<div class="card">
+  el.innerHTML=`<div id="hsum"></div><div class="card mt">
     <div class="toolbar">
       <input type="search" id="hq" placeholder="Search name or symbol" value="${esc(S.q)}" style="width:210px">
       <label>Group</label><select id="hg">${Object.entries(GROUPS).map(([k,v])=>`<option value="${k}" ${k===S.groupBy?'selected':''}>${v}</option>`).join('')}</select>
@@ -873,6 +888,7 @@ function rHoldings(){
       ${S.fAcc.length||S.fType.length?'<button class="chip" id="fclr">Clear ✕</button>':''}</div>
     <div class="msort"><label>Sort</label><select id="hs">${[['value','Value'],['dayP','Day move'],['per','Period return'],['plP','P/L %'],['pl','P/L €'],['score','Momentum'],['w','Weight'],['name','Name']].map(([k,l])=>`<option value="${k}" ${S.sort.k===k?'selected':''}>${l}</option>`).join('')}</select>
       <button class="chip" id="hsd">${S.sort.d>0?'▲ Low first':'▼ High first'}</button></div>
+    <div id="hcoll" style="margin:2px 0 8px"></div>
     <div class="tbl-wrap"><table class="h" id="ht"></table></div><div id="hcards"></div>
     <p class="note">Click a column to sort, a row for details. Period column follows the period buttons. Momentum blends 1M, 3M and 1Y return ranks with trend (price vs 50- and 200-day averages), 0–100.</p>
   </div>`;
@@ -913,17 +929,41 @@ function drawTable(){
   if(S.groupBy==='none')body=list.map(row).join('');
   else for(const g of groupAgg(S.groupBy,list)){
     const gr=g.items.reduce((s,p)=>{const r=p.ret[S.period];if(r!=null){s.a+=p.value;s.b+=p.value/(1+r)}return s},{a:0,b:0});
-    body+=`<tr class="grp"><td>${S.groupBy==='account'?accLogo(g.key):S.groupBy==='broker'?instLogo(g.key):''}${esc(g.key)} <span class="mut" style="font-weight:500">· ${g.n}</span></td>${S.groupBy==='account'?'':'<td></td>'}<td>${fmtPu(tot?g.value/tot:0)}</td><td>${fmtE(g.value)}${grpLocal(g)}</td>
+    const gk='h:'+S.groupBy+':'+g.key;
+    body+=`<tr class="grp" data-gk="${esc(gk)}"><td>${chev(gk)}${S.groupBy==='account'?accLogo(g.key):S.groupBy==='broker'?instLogo(g.key):''}${esc(g.key)} <span class="mut" style="font-weight:500">· ${g.n}</span></td>${S.groupBy==='account'?'':'<td></td>'}<td>${fmtPu(tot?g.value/tot:0)}</td><td>${fmtE(g.value)}${grpLocal(g)}</td>
       <td class="${cls(g.day)}">${fmtP(g.prev?g.day/g.prev:0,2)}<span class="s">${fmtSE(g.day)}</span></td><td class="${cls(gr.a-gr.b)}">${fmtP(gr.b?gr.a/gr.b-1:null)}</td>
-      <td class="${cls(g.value-g.cost)}">${fmtSE(g.value-g.cost)}</td><td class="${cls(g.value-g.cost)}">${fmtP(g.cost?(g.value-g.cost)/g.cost:null,0)}</td><td colspan="5"></td></tr>`+g.items.map(row).join('')}
+      <td class="${cls(g.value-g.cost)}">${fmtSE(g.value-g.cost)}</td><td class="${cls(g.value-g.cost)}">${fmtP(g.cost?(g.value-g.cost)/g.cost:null,0)}</td><td colspan="5"></td></tr>`+(isColl(gk)?'':g.items.map(row).join(''))}
   const tc=list.reduce((s,p)=>s+(p.cost==null?p.value:p.cost),0),td=list.reduce((s,p)=>s+p.dayE,0),tp=list.reduce((s,p)=>s+p.prevValue,0);
   body+=`<tr class="tot"><td>Total · ${list.length}</td>${S.groupBy==='account'?'':'<td></td>'}<td>100%</td><td>${fmtE(tot)}</td><td class="${cls(td)}">${fmtP(tp?td/tp:0,2)}<span class="s">${fmtSE(td)}</span></td><td></td><td class="${cls(tot-tc)}">${fmtSE(tot-tc)}</td><td class="${cls(tot-tc)}">${fmtP(tc?(tot-tc)/tc:0,0)}</td><td colspan="5"></td></tr>`;
   $('ht').innerHTML=head+'<tbody>'+body+'</tbody>';
-  drawCards(list,tot);
+  drawCards(list,tot);drawHSum(list);
+  const gks=S.groupBy==='none'?[]:groupAgg(S.groupBy,list).map(g=>'h:'+S.groupBy+':'+g.key);
+  $('hcoll').innerHTML=collBtns('hca',gks);if($('hca'))$('hca').querySelector('button').onclick=()=>{setColl(gks,!gks.some(isColl));drawTable()};
+  bindColl($('ht'),drawTable);bindColl($('hcards'),drawTable);
   $('ht').querySelectorAll('th').forEach(th=>th.onclick=()=>{const kk=th.dataset.k;S.sort={k:kk,d:S.sort.k===kk?-S.sort.d:(kk==='name'||kk==='account'?1:-1)};save('sort',S.sort);drawTable()});
   bindSyms($('ht'));
 }
 
+/* summary of whatever the Holdings filters currently show */
+function drawHSum(list){
+  const M=S.M,tot=list.reduce((s,p)=>s+p.value,0),prev=list.reduce((s,p)=>s+p.prevValue,0),day=tot-prev;
+  const wc=list.filter(p=>p.cost!=null),cost=wc.reduce((s,p)=>s+p.cost,0),pl=wc.reduce((s,p)=>s+p.value,0)-cost;
+  let a=0,b=0;list.forEach(p=>{const r=p.ret[S.period];if(r!=null){a+=p.value;b+=p.value/(1+r)}});const pr=b?a/b-1:null;
+  const filt=S.fAcc.length||S.fType.length||S.q;const by=S.groupBy==='none'?'account':S.groupBy;
+  const gs=groupAgg(by,list),colG=i=>`var(--s${i%8+1})`;
+  const up=list.filter(p=>p.dayP>0).length,dn=list.filter(p=>p.dayP<0).length;
+  $('hsum').innerHTML=list.length?`<div class="card glow hero">
+    <div class="eyebrow">Holdings · ${list.length} position${list.length>1?'s':''}${filt?' · filtered':''}</div>
+    <div class="big num">${fmtE(tot)}</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="chg num ${cls(day)}">${day>=0?'▲':'▼'} ${fmtSE(day)} · ${fmtP(prev?day/prev:0,2)}</span><span class="mut" style="font-size:12px">today · ${up} up · ${dn} down</span></div>
+    ${gs.length>1?`<div class="nwsplit"><div class="nwbar">${gs.map((g,i)=>`<i title="${esc(g.key)} ${fmtPu(g.value/tot)}" style="width:${fmtN(g.value/tot*100,2)}%;background:${colG(i)}"></i>`).join('')}</div>
+      <div class="legend" style="margin-top:8px">${gs.map((g,i)=>`<span><i style="background:${colG(i)}"></i>${esc(g.key)} ${fmtPu(g.value/tot)}</span>`).join('')}</div></div>`:''}
+    <div class="kpis">
+      <div class="kpi"><span>${S.period} return</span><b class="${cls(pr)}">${fmtP(pr)}</b><small class="${cls(a-b)}">${b?fmtSE(a-b):'—'}</small></div>
+      <div class="kpi"><span>Unrealised P/L</span><b class="${cls(pl)}">${wc.length?fmtSE(pl):'—'}</b><small class="${cls(pl)}">${cost?fmtP(pl/cost,1)+' on cost':''}${wc.length<list.length?` · ${list.length-wc.length} without cost`:''}</small></div>
+      <div class="kpi"><span>Cost basis</span><b>${wc.length?fmtE(cost):'—'}</b><small class="mut">${wc.length} with cost</small></div>
+      <div class="kpi"><span>Share</span><b>${fmtPu(M.invested?tot/M.invested:0)}</b><small class="mut">of investments${M.total?' · '+fmtPu(tot/M.total)+' of net worth':''}</small></div></div></div>`:'';
+}
 function drawCards(list,tot){
   const card=p=>{const r=p.ret[S.period];return `<div class="hcard" data-id="${esc(p.id)}">
     <div class="hc-top"><div class="hc-name">${esc(p.name)}<small>${esc(p.symbol)}${S.groupBy==='account'?'':' · '+esc(p.account||'Unassigned')} · ${esc(p.type)}${p.verified?' · ✓':''}</small></div>
@@ -935,9 +975,11 @@ function drawCards(list,tot){
       <div><span>Weight</span><b>${fmtPu(p.w)}</b></div></div>
     ${p.plLocal!=null?`<div class="hc-loc num">In ${p.costCcy}: <b class="${cls(p.plLocal)}">${fmtSC(p.plLocal,p.costCcy)} (${fmtP(p.plLocalP,1)})</b>${p.fxEff!=null?` · FX effect <b class="${cls(p.fxEff)}">${fmtSE(p.fxEff)}</b>`:''}</div>`:''}
     <div class="hc-foot">${spark(p.spark,84,22)}<span>${p.tags.slice(0,3).map(t=>`<span class="tag ${t[1]}">${t[0]}</span>`).join('')}</span></div></div>`};
-  const grp=g=>{const x=grpLocalVals(g),pl=g.value-g.cost;return `<div class="hgrp"><div>${S.groupBy==='account'?accLogo(g.key):S.groupBy==='broker'?instLogo(g.key):''}<b>${esc(g.key)}</b> <span class="mut">· ${g.n}</span><small class="num">${fmtPu(tot?g.value/tot:0)} · P/L <span class="${cls(pl)}">${kfmt(pl)}</span></small></div>
+  const grp=g=>{const x=grpLocalVals(g),pl=g.value-g.cost,gk='h:'+S.groupBy+':'+g.key;return `<div class="hgrp" data-gk="${esc(gk)}"><div>${chev(gk)}${S.groupBy==='account'?accLogo(g.key):S.groupBy==='broker'?instLogo(g.key):''}<b>${esc(g.key)}</b> <span class="mut">· ${g.n}</span><small class="num">${fmtPu(tot?g.value/tot:0)} · P/L <span class="${cls(pl)}">${kfmt(pl)}</span></small></div>
     <div class="num" style="text-align:right"><b>${fmtE(g.value)}</b>${x?`<small class="mut">${fmtC(x.v,x.c)}</small>`:''}<small class="${cls(g.day)}">${fmtP(g.prev?g.day/g.prev:0,2)}</small></div></div>`};
-  let h='';if(S.groupBy==='none')h=list.map(card).join('');else for(const g of groupAgg(S.groupBy,list))h+=grp(g)+g.items.map(card).join('');
+  let h='';if(S.groupBy==='none')h=list.map(card).join('');else for(const g of groupAgg(S.groupBy,list))h+=grp(g)+(isColl('h:'+S.groupBy+':'+g.key)?'':g.items.map(card).join(''));
+  const tc=list.reduce((s,p)=>s+(p.cost==null?p.value:p.cost),0),td=list.reduce((s,p)=>s+p.dayE,0),tp=list.reduce((s,p)=>s+p.prevValue,0);
+  if(list.length)h+=`<div class="htot num"><div>Total · ${list.length}<small>P/L <span class="${cls(tot-tc)}">${fmtSE(tot-tc)} · ${fmtP(tc?(tot-tc)/tc:0,0)}</span></small></div><div style="text-align:right">${fmtE(tot)}<small class="${cls(td)}">${fmtSE(td)} · ${fmtP(tp?td/tp:0,2)} today</small></div></div>`;
   $('hcards').innerHTML=h;bindSyms($('hcards'));
 }
 /* ---------------- signals */
@@ -1438,10 +1480,12 @@ function rCash(){
   ${depLadder(C)}
   <div class="card mt"><div class="ch"><div><h2>Accounts</h2><p>Tap an account to edit · balances in their own currency, € at today's rate</p></div>
     <div class="seg">${[['country','Country'],['bank','Bank'],['type','Type'],['ccy','Currency']].map(([k,l])=>`<button data-cg="${k}" class="${S.cashGroup===k?'on':''}">${l}</button>`).join('')}</div></div>
-    ${Object.entries(groups).sort((a,b)=>gsum(b[1])-gsum(a[1])).map(([k,a])=>`<div class="hgrp"><div>${S.cashGroup==='bank'?instLogo(k,a[0]):''}<b>${esc(k)}</b> <span class="mut">· ${a.length}</span><small>${fmtPu(tot?gsum(a)/tot:0)} of cash</small></div><div class="num" style="text-align:right"><b>${fmtE(gsum(a))}</b></div></div>
-      <div class="grid g3" style="gap:0 10px">${a.sort((x,y)=>(y.eur||0)-(x.eur||0)).map(card).join('')}</div>`).join('')}
+    ${collBtns('cca',Object.keys(groups).map(k=>'c:'+S.cashGroup+':'+k))}
+    ${Object.entries(groups).sort((a,b)=>gsum(b[1])-gsum(a[1])).map(([k,a])=>`<div class="hgrp" data-gk="${esc('c:'+S.cashGroup+':'+k)}"><div>${chev('c:'+S.cashGroup+':'+k)}${S.cashGroup==='bank'?instLogo(k,a[0]):''}<b>${esc(k)}</b> <span class="mut">· ${a.length}</span><small>${fmtPu(tot?gsum(a)/tot:0)} of cash</small></div><div class="num" style="text-align:right"><b>${fmtE(gsum(a))}</b></div></div>
+      ${isColl('c:'+S.cashGroup+':'+k)?'':`<div class="grid g3" style="gap:0 10px">${a.sort((x,y)=>(y.eur||0)-(x.eur||0)).map(card).join('')}</div>`}`).join('')}
     <p class="note">Interest is an estimate: balance × rate for a full year. The deposit check treats each bank and person separately; broker cash is usually held at partner banks.</p></div>`;
   el.querySelectorAll('[data-cg]').forEach(b=>b.onclick=()=>{S.cashGroup=b.dataset.cg;rCash()});
+  bindColl(el,rCash);{const ks=Object.keys(groups).map(k=>'c:'+S.cashGroup+':'+k);if($('cca'))$('cca').querySelector('button').onclick=()=>{setColl(ks,!ks.some(isColl));rCash()}}
   el.querySelectorAll('[data-cash]').forEach(e=>e.onclick=()=>openCashForm(e.dataset.cash));
   $('cUpd').onclick=()=>openCashUpdate();$('cAdd').onclick=()=>openCashForm(null);if($('cAddDep'))$('cAddDep').onclick=()=>openCashForm(null,'Fixed deposit');
   const h=cashHistory();if(h&&$('cCash'))S.charts.cash=new Chart($('cCash'),{type:'bar',data:{labels:h.map(x=>ymLabel(x.month)),datasets:[{data:h.map(x=>x.totalEUR),backgroundColor:h.map((x,i)=>i===h.length-1?css('--gold'):`rgba(${css('--acc-rgb')},.45)`),borderRadius:4,maxBarThickness:46}]},
@@ -1675,6 +1719,35 @@ function goldModel(){const pt=gLive();const items=G.items.filter(i=>!i.deleted&&
     fine:sum('fine'),grams:sum('grams'),pt,cfg}}
 function gPts(){const R_=G.hist&&G.hist.ranges;if(!R_)return [];let pts=[];for(const k of ['10Y','5Y','1Y','1M','1W','1D']){const r=R_[k];if(!r||!r.t||!r.t.length)continue;const t0=r.t[0];pts=pts.filter(p=>p.t<t0);
   for(let i=0;i<r.t.length;i++)pts.push({t:r.t[i],xau:r.xau[i],eurusd:r.eurusd[i],usdinr:r.usdinr[i]})}return pts}
+/* My Gold items: filter by type and country, sort, and group with collapsible headers */
+const GSORTS=[['value','Value'],['weight','Fine weight'],['newest','Newest first'],['oldest','Oldest first'],['pl','Profit / loss'],['plp','Profit / loss %'],['name','Name']];
+function goldItemsBlock(L,bb,card){
+  S.gFType=S.gFType||load('gFType','all');S.gFCountry=S.gFCountry||load('gFCountry','all');S.gGroup=S.gGroup||load('gGroup','type');S.gSort=S.gSort||load('gSort','value');
+  const eurOf=x=>bb?x.eurBB:x.eur,plE=x=>x.costEUR!=null?eurOf(x)-x.costEUR:null;
+  const F=L.filter(x=>(S.gFType==='all'||x.type===S.gFType)&&(S.gFCountry==='all'||x.country===S.gFCountry));
+  const by={value:(a,b)=>eurOf(b)-eurOf(a),weight:(a,b)=>b.fine-a.fine,newest:(a,b)=>String(b.date||'').localeCompare(String(a.date||'')),oldest:(a,b)=>String(a.date||'9').localeCompare(String(b.date||'9')),
+    pl:(a,b)=>(plE(b)??-1e12)-(plE(a)??-1e12),plp:(a,b)=>(b.costEUR?plE(b)/b.costEUR:-1e9)-(a.costEUR?plE(a)/a.costEUR:-1e9),name:(a,b)=>String(a.name||'').localeCompare(String(b.name||''))}[S.gSort]||((a,b)=>eurOf(b)-eurOf(a));
+  const sorted=[...F].sort(by);
+  const cnt=(k,v)=>L.filter(x=>x[k]===v).length;
+  const types=Object.keys(GTYPES).filter(t=>cnt('type',t)),ctys=Object.keys(GCOUNTRY).filter(c=>cnt('country',c));
+  const sumE=a=>a.reduce((s,x)=>s+eurOf(x),0),sumF=a=>a.reduce((s,x)=>s+x.fine,0);
+  const tool=`<div class="gtool"><label>Type</label><div class="chips"><button class="chip ${S.gFType==='all'?'on':''}" data-gft="all">All · ${L.length}</button>${types.map(t=>`<button class="chip ${S.gFType===t?'on':''}" data-gft="${t}">${t==='jewellery'?'Jewellery':GTYPES[t]+'s'} · ${cnt('type',t)}</button>`).join('')}</div>
+    ${ctys.length>1?`<label>Country</label><div class="chips"><button class="chip ${S.gFCountry==='all'?'on':''}" data-gfc="all">All</button>${ctys.map(c=>`<button class="chip ${S.gFCountry===c?'on':''}" data-gfc="${c}">${GCOUNTRY[c].name}</button>`).join('')}</div>`:''}</div>
+    <div class="gtool"><label>Group</label><div class="seg">${[['none','None'],['type','Type'],['country','Country']].map(([k,l])=>`<button data-ggb="${k}" class="${S.gGroup===k?'on':''}">${l}</button>`).join('')}</div>
+    <label>Sort</label><select id="gsort">${GSORTS.map(([k,l])=>`<option value="${k}" ${S.gSort===k?'selected':''}>${l}</option>`).join('')}</select></div>`;
+  if(!sorted.length)return tool+'<p class="mut" style="margin:14px 2px">No items match these filters.</p>';
+  const grid=a=>`<div class="grid g3" style="gap:0 10px">${a.map(card).join('')}</div>`;
+  let body='';
+  if(S.gGroup==='none')body=grid(sorted);
+  else{const kf=x=>S.gGroup==='type'?x.type:x.country,lab=k=>S.gGroup==='type'?(k==='jewellery'?'Jewellery':GTYPES[k]+'s'):GCOUNTRY[k].name;
+    const keys=[...new Set(sorted.map(kf))].sort((a,b)=>sumE(sorted.filter(x=>kf(x)===b))-sumE(sorted.filter(x=>kf(x)===a)));
+    const gks=keys.map(k=>'g:'+S.gGroup+':'+k);body=collBtns('gca',gks);
+    for(const k of keys){const a=sorted.filter(x=>kf(x)===k),gk='g:'+S.gGroup+':'+k,pl=a.filter(x=>x.costEUR!=null),plv=pl.reduce((s,x)=>s+plE(x),0);
+      body+=`<div class="hgrp" data-gk="${esc(gk)}"><div>${chev(gk)}<b>${esc(lab(k))}</b> <span class="mut">· ${a.length}</span><small class="num">${fmtN(sumF(a),2)} g fine · ${fmtPu(sumE(sorted)?sumE(a)/sumE(sorted):0)}${pl.length?` · P/L <span class="${cls(plv)}">${kfmt(plv)}</span>`:''}</small></div><div class="num" style="text-align:right"><b>${fmtE(sumE(a))}</b></div></div>`+(isColl(gk)?'':grid(a))}}
+  const plA=sorted.filter(x=>x.costEUR!=null),plT=plA.reduce((s,x)=>s+plE(x),0);
+  const tot=`<div class="htot num"><div>${sorted.length<L.length?'Shown':'Total'} · ${sorted.length} item${sorted.length>1?'s':''}<small>${fmtN(sumF(sorted),2)} g fine gold${plA.length?` · P/L <span class="${cls(plT)}">${fmtSE(plT)}</span>`:''}</small></div><div style="text-align:right">${fmtE(sumE(sorted))}<small>${bb?'buy-back':'market'} value</small></div></div>`;
+  return tool+body+tot;
+}
 function rGold(){
   const el=$('pg-gold'),M=S.M,g=M.gold,conn=goldConn();S.gPer=S.gPer||'1Y';
   const connBox=`<div class="card mt"><div class="ch"><div><h2>Connection</h2><p>${G.src==='repo'?'Synced with your gold dashboard’s private repo':G.src==='device'?'Showing the copy saved in this browser':'Not connected'}${G.err?' · <span class="down">'+esc(G.err)+'</span>':''}</p></div><button class="btn ghost" id="gConn">${conn?'Change':'Connect'}</button></div>
@@ -1711,8 +1784,13 @@ function rGold(){
   <div class="card mt"><div class="ch"><div><h2>Value over time</h2><p>Your gold at past prices, from each purchase date · €</p></div><div class="seg">${['1M','1Y','5Y','10Y'].map(k=>`<button data-gp="${k}" class="${S.gPer===k?'on':''}">${k}</button>`).join('')}</div></div>
     <div class="chart"><canvas id="cGold"></canvas></div></div>
   <div class="card mt"><div class="ch"><div><h2>Items</h2><p>Tap an item to edit it – changes show in the gold dashboard too</p></div></div>
-    <div class="grid g3" style="gap:0 10px">${[...L].sort((a,b)=>(bb?b.eurBB:b.eur)-(bb?a.eurBB:a.eur)).map(card).join('')}</div></div>${connBox}`;
+    ${goldItemsBlock(L,bb,card)}</div>${connBox}`;
   el.querySelectorAll('[data-gm]').forEach(b=>b.onclick=()=>{G.mode=b.dataset.gm;save('goldMode',G.mode);rGold()});
+  el.querySelectorAll('[data-gft]').forEach(b=>b.onclick=()=>{S.gFType=b.dataset.gft;save('gFType',S.gFType);rGold()});
+  el.querySelectorAll('[data-gfc]').forEach(b=>b.onclick=()=>{S.gFCountry=b.dataset.gfc;save('gFCountry',S.gFCountry);rGold()});
+  el.querySelectorAll('[data-ggb]').forEach(b=>b.onclick=()=>{S.gGroup=b.dataset.ggb;save('gGroup',S.gGroup);rGold()});
+  if($('gsort'))$('gsort').onchange=e=>{S.gSort=e.target.value;save('gSort',S.gSort);rGold()};
+  bindColl(el,rGold);if($('gca')){const ks=[...el.querySelectorAll('[data-gk]')].map(x=>x.dataset.gk);$('gca').querySelector('button').onclick=()=>{setColl(ks,!ks.some(isColl));rGold()}}
   el.querySelectorAll('[data-gp]').forEach(b=>b.onclick=()=>{S.gPer=b.dataset.gp;rGold()});
   el.querySelectorAll('[data-gid]').forEach(b=>b.onclick=()=>openGoldForm(b.dataset.gid));
   $('gAdd').onclick=()=>openGoldForm(null);$('gConn').onclick=openGoldConn;
