@@ -358,8 +358,15 @@ const fmtSC=(v,c,d=0)=>v==null||!isFinite(v)?'—':(v>0?'+':'')+fmtC(v,c,d);
    costLocal = total cost in that currency (or avg price × quantity).
    costEUR   = what it cost in euros: typed in, or costLocal at the FX rate of the buy date (today's rate if no date).
    costSource 'yahoo-eur' = euro cost from the Yahoo export; the INR cost is then estimated at the export date's rate. */
+function lotDay(h,l){if(l.date==='listing'){const d=S.P.q[h.symbol]?ser(h.symbol).d:[];return d.length?d[0]:null}return l.date?dayNum(Date.parse(l.date+'T12:00:00Z')/1000):null}
+/* euro cost of one purchase lot: as recorded, or its own-currency cost at that day's exchange rate */
+function lotEUR(h,l,cc){if(l.costEUR!=null)return +l.costEUR;const loc=l.costLocal!=null?+l.costLocal:null;if(loc==null)return null;if(cc==='EUR')return loc;
+  const d=lotDay(h,l);const f=d!=null?fxAt(cc,d):fxNow(cc);return f?loc/f:null}
 function costModel(p,h,snapDay){
   const cc=h.priceCcy||'EUR';p.costCcy=cc;
+  if(h.lotsComplete&&h.lots&&h.lots.length){let cl=0,ce=0,ok=true;
+    for(const l of h.lots){const loc=l.costLocal!=null?+l.costLocal:(cc==='EUR'?+l.costEUR:null),e=lotEUR(h,l,cc);if(loc==null||e==null){ok=false;break}cl+=loc;ce+=e}
+    if(ok){p.costLocal=cc==='EUR'?ce:cl;p.cost=ce;if(cc!=='EUR')p.costEURBasis='each purchase date';return}}
   let cl=blank(h.costLocal)?null:+h.costLocal;
   if(cl==null&&h.avgPrice>0&&h.shares>0)cl=h.avgPrice*h.shares;
   if(cl==null&&cc!=='EUR'&&!blank(h.costEUR)&&h.costSource==='yahoo-eur'){const f=fxAt(cc,snapDay);if(f){cl=h.costEUR*f;p.costLocalEst=true}}
@@ -987,7 +994,7 @@ function openDetail(id){
     <p class="note">${esc(p.account||'Unassigned')}${accInfo(p.account).broker&&accInfo(p.account).broker!==p.account?' ('+esc(accInfo(p.account).broker)+')':''} · ${esc(p.type)} · ${esc(p.sector)} · ${esc(p.region)}${p.realized?' · realised '+fmtSE(p.realized):''}${p.buyDate?' · since '+esc(p.buyDate):''}${p.avgPrice?' · avg buy '+fmtN(p.avgPrice,2)+' '+esc(p.priceCcy||''):''}<br>
     ${p.verified?'<span class="up">✓ Quantity checked</span>':p.noQty?'<span style="color:var(--warn)">No quantity yet – add it to value this holding</span>':p.implied?'<span style="color:var(--warn)">Quantity estimated from the snapshot – please verify</span>':''}${p.notes?'<br>'+esc(p.notes):''}</p>
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${p.watch?'':`<button class="btn" id="dsell">Sell</button><button class="btn ghost" id="dbuy">Buy more</button>`}<button class="btn ghost" id="dedit">Edit</button><a class="btn ghost" style="text-decoration:none" target="_blank" rel="noopener" href="https://finance.yahoo.com/quote/${encodeURIComponent(p.symbol)}">Yahoo Finance ↗</a></div>`;
-  if(p.lots&&p.lots.length)dr.insertAdjacentHTML('beforeend',`<div class="eyebrow mt">Purchases (${p.lots.length})</div><div class="mv mt">${[...p.lots].sort((a,b)=>b.date.localeCompare(a.date)).map(l=>`<div class="nm">${esc(l.date)}<small>${fmtN(l.qty,l.qty%1?4:0)} @ ${l.costLocal!=null?fmtC(l.costLocal/l.qty,l.ccy,2):fmtE(l.costEUR/l.qty,2)}${l.remaining!=null?' · '+fmtN(l.remaining,0)+' left':''}</small></div><div class="r" style="font-weight:500">${l.costLocal!=null?fmtC(l.costLocal,l.ccy):''}</div><div class="r">${fmtE(l.costEUR)}</div>`).join('')}</div>`);
+  if(p.lots&&p.lots.length)dr.insertAdjacentHTML('beforeend',`<div class="eyebrow mt">Purchases (${p.lots.length})</div><div class="mv mt">${[...p.lots].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(l=>`<div class="nm">${l.date==='listing'?'IPO allotment':esc(l.date)}<small>${fmtN(l.qty,l.qty%1?4:0)} @ ${l.costLocal!=null?fmtC(l.costLocal/l.qty,l.ccy||p.costCcy,2):fmtE(l.costEUR/l.qty,2)}${l.remaining!=null?' · '+fmtN(l.remaining,0)+' left':''}${l.note?' · '+esc(l.note):''}</small></div><div class="r" style="font-weight:500">${l.costLocal!=null?fmtC(l.costLocal,l.ccy||p.costCcy):''}</div><div class="r">${l.costEUR==null&&l.costLocal!=null?'≈ ':''}${fmtE(lotEUR(p,l,p.costCcy||'EUR'))}</div>`).join('')}</div>`);
   const lots=p.watch?[]:S.M.pos.filter(x=>x.symbol===p.symbol&&x!==p);
   if(lots.length)dr.insertAdjacentHTML('beforeend',`<div class="eyebrow mt">Also held in</div><div class="mv mt">${lots.map(x=>`<div class="nm" data-id="${esc(x.id)}">${esc(x.account)}</div><div class="r">${fmtE(x.value)}</div><div class="r ${cls(x.pl)}" style="font-weight:500">${x.pl==null?'—':fmtSE(x.pl)}</div>`).join('')}</div>`);
   bindSyms(dr);
@@ -1202,7 +1209,8 @@ function openTrade(id,kind){
       else{cm.costEUR=Math.round(((cm.costEUR||0)+x.costE)*100)/100;if(cc==='EUR')cm.costLocal=null}
       if(cm.costSource==='yahoo-eur')delete cm.costSource;cm.avgPrice=null;
     }
-    delete cm.snapValueEUR;cm.verified=!!h.verified;
+    delete cm.snapValueEUR;delete cm.lotsComplete;cm.verified=!!h.verified;
+    if(!sell)cm.lots=[...(h.lots||[]),{date:x.date,qty:x.q,...(x.c!=='EUR'?{costLocal:Math.round(x.costL*100)/100,ccy:x.c}:{}),costEUR:Math.round(x.costE*100)/100,fees:x.fe,broker:'dashboard'}];
     H.positions[H.positions.indexOf(h)]=cm;
     (H.transactions=H.transactions||[]).push({id:'t'+Date.now(),type:kind,posId:id,symbol:h.symbol,name:p.name,account:h.account,date:x.date,qty:x.q,price:x.pr,ccy:x.c,fees:x.fe,fx:x.fx,
       ...(sell?{proceeds:x.procL,proceedsEUR:x.procE,basisEUR:x.basisE,basisLocal:x.basisL,costCcy:cc,realizedEUR:x.plE,realizedLocal:x.plL,taxEUR:x.tax||0}:{costLocal:x.costL,costEUR:x.costE}),
