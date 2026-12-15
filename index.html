@@ -293,6 +293,7 @@ footer{margin-top:40px;color:var(--faint);font-size:11.5px;line-height:1.6}
   <button data-p="risk">Risk</button>
   <button data-p="allocation">Allocation</button>
   <button data-p="realised">Realised</button>
+  <button data-p="cash">Cash</button>
 </nav>
 <div class="banner" id="banner"></div>
 <div id="app"></div>
@@ -374,6 +375,14 @@ function costModel(p,h,snapDay){
   if(ce==null&&cl!=null){if(cc==='EUR')ce=cl;else{const bd=h.buyDate?dayNum(Date.parse(h.buyDate+'T12:00:00Z')/1000):null;const f=bd?fxAt(cc,bd):fxNow(cc);if(f){ce=cl/f;p.costEURBasis=bd?'buy date':'today'}}}
   p.costLocal=cc==='EUR'?ce:cl;p.cost=ce;
 }
+/* cash accounts: balance in own currency, converted at today's rate */
+const CASH_TYPES=['Giro','Tagesgeld','Broker cash','Wallet','Savings','Fixed deposit'];
+const PROTECT={EUR:100000,INR:500000};   // statutory deposit guarantee per bank and person: EU €100k, India (DICGC) ₹5 lakh
+function cashModel(H,today){
+  return (H.cashAccounts||[]).map(c=>{const ccy=c.ccy||'EUR',fx=fxNow(ccy)||null,bal=blank(c.balance)?null:+c.balance;
+    const upd=c.updated?dayNum(Date.parse(c.updated+'T12:00:00Z')/1000):null;
+    return {...c,ccy,bal,eur:bal!=null&&fx?bal/fx:null,rate:blank(c.rate)?null:+c.rate,
+      intEUR:bal!=null&&fx&&c.rate?bal/fx*c.rate/100:0,age:upd!=null?today-upd:null}})}
 /* ====================================================================== series helpers */
 const _ser={};
 function unpack(o){const d=[],c=[];if(!o||!o.c)return {d,c};let x=o.d0;for(let i=0;i<o.c.length;i++){if(i)x+=o.dd[i-1];d.push(x);c.push(o.c[i])}return {d,c}}
@@ -415,7 +424,7 @@ function build(){
   }
   const watch=pos.filter(p=>p.watch&&!p.closed),closed=pos.filter(p=>p.closed);for(let i=pos.length-1;i>=0;i--)if(pos[i].watch||pos[i].closed)pos.splice(i,1);
   const realizedAll=H.positions.filter(h=>!h.watch).reduce((s,h)=>s+(+h.realizedEUR||0),0);
-  const cash=Object.values(H.cashEUR||{}).reduce((s,x)=>s+(+x||0),0);
+  const cashAcc=cashModel(H,today),cash=cashAcc.reduce((s,c)=>s+(c.eur||0),0);
   const invested=pos.reduce((s,p)=>s+p.value,0);
   pos.forEach(p=>p.w=invested?p.value/invested:0);
 
@@ -467,7 +476,7 @@ function build(){
   // position return matrix (1Y) for risk
   const N=Math.min(261,days.length-1),T0=days.length-N;
   const R=ok.map((p,i)=>{const a=[];for(let t=T0;t<days.length;t++){const x0=px[i][t-1],x1=px[i][t];a.push(x0&&x1?x1/x0-1:0)}return a});
-  S.M={today,snapDay,pos,watch,closed,realizedAll,ok,cash,invested,total:invested+cash,days,valSeries,ret,bser,R,T0};
+  S.M={today,snapDay,pos,watch,closed,realizedAll,ok,cash,cashAcc,invested,total:invested+cash,days,valSeries,ret,bser,R,T0};
   S.M.risk=risk();
 }
 
@@ -586,8 +595,8 @@ function render(){
   destroyCharts();chartDefaults();
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===S.page));
   const app=$('app');
-  app.innerHTML=['overview','holdings','signals','risk','allocation','realised'].map(p=>`<section class="page ${p===S.page?'on':''}" id="pg-${p}"></section>`).join('');
-  ({overview:rOverview,holdings:rHoldings,signals:rSignals,risk:rRisk,allocation:rAllocation,realised:rRealised})[S.page]();
+  app.innerHTML=['overview','holdings','signals','risk','allocation','realised','cash'].map(p=>`<section class="page ${p===S.page?'on':''}" id="pg-${p}"></section>`).join('');
+  ({overview:rOverview,holdings:rHoldings,signals:rSignals,risk:rRisk,allocation:rAllocation,realised:rRealised,cash:rCash})[S.page]();
   const ts=new Date(S.P.ts*1000),age=(Date.now()/1000-S.P.ts)/60;
   $('liveTxt').textContent=(S.P.sim?'Preview data · ':'')+'Updated '+ts.toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'});
   $('liveDot').classList.toggle('stale',age>60||!!S.P.sim);
@@ -619,16 +628,16 @@ function rOverview(){
   el.innerHTML=`
   <div class="grid g-hero">
     <div class="card glow hero">
-      <div class="eyebrow">Total portfolio value</div>
+      <div class="eyebrow">${M.cash?'Net worth · investments + cash':'Total portfolio value'}</div>
       <div class="big num">${fmtE(M.total)}</div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-        <span class="chg num ${cls(dayE)}">${dayE>=0?'▲':'▼'} ${fmtSE(dayE)} · ${fmtP(prev?dayE/prev:0,2)}</span><span class="mut" style="font-size:12px">today · ${ups} up · ${downs} down</span>
+        <span class="chg num ${cls(dayE)}">${dayE>=0?'▲':'▼'} ${fmtSE(dayE)} · ${fmtP(prev?dayE/prev:0,2)}</span><span class="mut" style="font-size:12px">today · ${ups} up · ${downs} down${M.cash?` · investments ${kfmt(M.invested)} · cash ${kfmt(M.cash)}`:''}</span>
       </div>
       <div class="kpis">
         <div class="kpi"><span>Unrealised P/L</span><b class="${cls(unr)}">${fmtSE(unr)}</b><small class="${cls(unr)}">${fmtP(cost?unr/cost:0)} on cost</small></div>
         <div class="kpi"><span>Realised P/L</span><b class="${cls(real)}">${fmtSE(real)}</b><small class="mut">lifetime</small></div>
         <div class="kpi"><span>Cost basis</span><b>${fmtE(cost)}</b><small class="mut">${M.pos.length} positions</small></div>
-        <div class="kpi"><span>Cash</span><b>${M.cash?fmtE(M.cash):'—'}</b><small class="mut">${M.cash?fmtPu(M.cash/M.total)+' of total':'add under ⚙'}</small></div>
+        <div class="kpi" data-go="cash" style="cursor:pointer"><span>Cash</span><b>${M.cash?fmtE(M.cash):'—'}</b><small class="mut">${M.cash?fmtPu(M.cash/M.total)+' of net worth':'add on the Cash page'}</small></div>
       </div>
     </div>
     <div class="card">
@@ -947,11 +956,20 @@ function rRisk(){
   bindSyms(el);
 }
 
+/* net worth split by asset class and by currency, cash included */
+function netMix(){const M=S.M;if(!M.cash)return '';
+  const cls_={};M.pos.forEach(p=>{const k=p.type==='Stock'?'Stocks':p.type==='ETF'?'ETFs':p.type==='ETC'?'Commodities (ETC)':p.type||'Other';cls_[k]=(cls_[k]||0)+p.value});cls_['Cash']=M.cash;
+  const cur={};M.pos.forEach(p=>{const c=p.ccy&&p.ccy!=='—'?p.ccy:'EUR';cur[c]=(cur[c]||0)+p.value});M.cashAcc.forEach(c=>{if(c.eur)cur[c.ccy]=(cur[c.ccy]||0)+c.eur});
+  const card=(t,sub,o)=>{const e=Object.entries(o).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]),tot=e.reduce((s,x)=>s+x[1],0),mx=e[0]?e[0][1]:1;
+    return `<div class="card"><div class="ch"><div><h2>${t}</h2><p>${sub}</p></div></div><div class="bars">${e.map(([k,v],i)=>{const c=i<7?`var(--s${i+1})`:'var(--faint)';
+      return `<div class="bar-row"><div class="lb"><i class="sw" style="background:${c}"></i>${esc(k)}</div><div class="track"><div class="fill" style="left:0;width:${v/mx*100}%;background:${c}"></div></div><div class="v">${fmtPu(v/tot)}<small>${kfmt(v)}</small></div></div>`}).join('')}</div></div>`};
+  return card('Net worth mix','Investments by asset class, plus cash',cls_)+card('Currency exposure incl. cash','By the currency each asset is priced or held in',cur)}
 /* ---------------- allocation */
 function rAllocation(){
   const M=S.M,el=$('pg-allocation');
   const dims=[['account','Account'],['type','Asset type'],['sector','Sector'],['region','Region'],['ccy','Currency exposure']];
-  el.innerHTML=`<div class="grid g2" style="align-items:start">${dims.map(([k,l])=>`<div class="card"><div class="ch"><div><h2>${l}</h2><p>Value · weight · ${S.period} return</p></div>${k==='account'?periodSeg(S.period):''}</div><div class="bars" id="al-${k}"></div></div>`).join('')}
+  const mix=netMix();
+  el.innerHTML=`${mix?`<div class="grid g2" style="align-items:start;margin-bottom:14px">${mix}</div>`:''}<div class="grid g2" style="align-items:start">${dims.map(([k,l])=>`<div class="card"><div class="ch"><div><h2>${l}</h2><p>Value · weight · ${S.period} return</p></div>${k==='account'?periodSeg(S.period):''}</div><div class="bars" id="al-${k}"></div></div>`).join('')}
     </div><div class="card mt"><div class="ch"><div><h2>Unrealised P/L</h2><p>Gain or loss on cost per holding</p></div></div><div class="chart" style="height:${M.pos.filter(p=>p.pl!=null&&p.value>0).length*19+60}px"><canvas id="cPL"></canvas></div></div>`;
   bindPer(el,k=>{S.period=k;save('period',k);rAllocation()});
   for(const [k] of dims){
@@ -1039,7 +1057,7 @@ function openSettings(focusSym){
   <datalist id="regList">${[...new Set(H.positions.map(p=>p.region))].map(a=>`<option value="${esc(a)}">`).join('')}</datalist>
   <div class="tbl-wrap" style="max-height:48vh;overflow:auto"><table class="ed" id="edt"><thead><tr><th><input type="checkbox" id="selAll"></th><th>Symbol</th><th>Name</th><th>Account</th><th>Type</th><th>Sector</th><th>Region</th><th>Shares</th><th>Cost €</th><th>Realised €</th><th></th></tr></thead>
   <tbody>${H.positions.map(tr).join('')}</tbody></table></div>
-  <div class="toolbar mt"><b style="font-size:12px">Cash (EUR) per account:</b><div id="cashBox" class="chips">${accs.map(a=>`<label style="text-transform:none;letter-spacing:0;display:flex;gap:6px;align-items:center">${esc(a)} <input type="number" step="any" data-cash="${esc(a)}" value="${(H.cashEUR||{})[a]??''}" style="width:100px"></label>`).join('')}</div></div>
+  <div class="toolbar mt" style="display:none"><b style="font-size:12px">Cash (EUR) per account:</b><div id="cashBox" class="chips">${accs.map(a=>`<label style="text-transform:none;letter-spacing:0;display:flex;gap:6px;align-items:center">${esc(a)} <input type="number" step="any" data-cash="${esc(a)}" value="${(H.cashEUR||{})[a]??''}" style="width:100px"></label>`).join('')}</div></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="saveH">Save holdings</button><button class="btn ghost" id="expH">Export JSON</button><label class="btn ghost" style="display:inline-block">Import JSON<input type="file" id="impH" accept=".json,application/json" hidden></label></div>
   <div class="grid g2 mt">
     <div class="card"><h2 style="margin-bottom:10px">Private sync</h2><form class="form" id="syncF">
@@ -1063,7 +1081,7 @@ function openSettings(focusSym){
   $('bulkSet').onclick=()=>{const a=$('bulkAcc').value.trim();if(!a)return;m.querySelectorAll('#edt tbody tr').forEach(r=>{if(r.querySelector('.sel').checked)r.querySelector('[data-f=account]').value=a})};
   $('addRow').onclick=()=>{closeAll();openForm(null)};
   $('saveH').onclick=async()=>{H.positions=readRows();const names=new Set(H.positions.map(p=>p.account));H.accounts=[...accList().filter(a=>names.has(a.name))];
-    H.cashEUR={};m.querySelectorAll('[data-cash]').forEach(i=>{if(i.value!=='')H.cashEUR[i.dataset.cash]=+i.value});
+
     await persist();build();render();closeAll()};
   $('expH').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S.H,null,1)],{type:'application/json'}));a.download='holdings.json';a.click()};
   $('impH').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!Array.isArray(j.positions))throw 0;S.H=j;await persist();build();render();closeAll()}catch(err){toast('That file is not a holdings JSON')}};
@@ -1258,6 +1276,90 @@ function rRealised(){
   ${S.M.closed.length?`<div class="card mt"><div class="ch"><div><h2>Closed positions</h2><p>Fully sold · kept for the record</p></div></div><div class="mv">${S.M.closed.map(c=>`<div class="nm">${esc(c.name)}<small>${esc(c.symbol)} · ${esc(c.account)} · closed ${esc(c.closedDate||'')}</small></div><div class="r ${cls(c.realized)}">${fmtSE(c.realized,2)}</div><div></div>`).join('')}</div></div>`:''}`;
   el.querySelectorAll('[data-y]').forEach(b=>b.onclick=()=>{S.rYear=b.dataset.y;rRealised()});
   el.querySelectorAll('[data-undo]').forEach(b=>b.onclick=()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again';return}undoTrade(b.dataset.undo)});
+}
+
+
+/* ---------------- cash */
+function rCash(){
+  const M=S.M,el=$('pg-cash'),C=M.cashAcc;S.cashGroup=S.cashGroup||'country';
+  const known=C.filter(c=>c.eur!=null),tot=M.cash,int=C.reduce((s,c)=>s+c.intEUR,0),wr=tot?int/tot:0;
+  const stale=C.filter(c=>c.bal==null||c.age==null||c.age>35);
+  const byCcy={};C.forEach(c=>{if(c.bal!=null){const x=byCcy[c.ccy]||(byCcy[c.ccy]={bal:0,eur:0});x.bal+=c.bal;x.eur+=c.eur||0}});
+  // deposit guarantee check per bank and currency zone
+  const byBank={};C.forEach(c=>{if(c.bal==null||c.type==='Broker cash'&&!c.bankHeld)return;const k=c.bank+'|'+(c.ccy==='INR'?'INR':'EUR');const x=byBank[k]||(byBank[k]={bank:c.bank,z:c.ccy==='INR'?'INR':'EUR',v:0});x.v+=c.ccy==='INR'?c.bal:(c.eur||0)});
+  const over=Object.values(byBank).filter(x=>x.v>PROTECT[x.z]);
+  const keyOfC=c=>S.cashGroup==='bank'?c.bank:S.cashGroup==='type'?c.type:S.cashGroup==='ccy'?c.ccy:(c.country||'—');
+  const groups={};C.forEach(c=>{(groups[keyOfC(c)]=groups[keyOfC(c)]||[]).push(c)});
+  const gsum=a=>a.reduce((s,c)=>s+(c.eur||0),0);
+  const card=c=>`<div class="hcard" data-cash="${esc(c.id)}"><div class="hc-top"><div class="hc-name">${esc(c.name)}<small>${esc(c.bank)} · ${esc(c.type)} · ${esc(c.ccy)}${c.owner&&c.owner!=='Me'?' · '+esc(c.owner):''}</small></div>
+      <div class="hc-val num"><b>${c.bal==null?'—':fmtC(c.bal,c.ccy,2)}</b>${c.ccy!=='EUR'&&c.eur!=null?`<small class="mut">${fmtE(c.eur)}</small>`:''}</div></div>
+    <div class="hc-grid num"><div><span>Rate</span><b>${c.rate!=null?fmtN(c.rate,2)+'%':'—'}</b></div><div><span>Interest/yr</span><b class="${c.intEUR?'up':''}">${c.intEUR?fmtE(c.intEUR):'—'}</b></div>
+      <div><span>Share</span><b>${c.eur!=null&&tot?fmtPu(c.eur/tot):'—'}</b></div><div><span>Updated</span><b class="${c.age==null||c.age>35?'down':''}" style="font-size:12px">${c.updated?esc(fmtDay(dayNum(Date.parse(c.updated+'T12:00:00Z')/1000),{day:'numeric',month:'short',year:'2-digit'})):'never'}</b></div></div>
+    ${c.notes?`<div class="hc-loc">${esc(c.notes)}</div>`:''}</div>`;
+  el.innerHTML=`<div class="grid g-hero"><div class="card glow hero">
+      <div class="eyebrow">Total cash</div><div class="big num">${fmtE(tot)}</div>
+      <div class="mut" style="font-size:12.5px">${known.length} of ${C.length} accounts with a balance · ${fmtPu(M.total?tot/M.total:0)} of net worth</div>
+      <div class="kpis">${Object.entries(byCcy).map(([c,x])=>`<div class="kpi"><span>In ${esc(c)}</span><b>${fmtC(x.bal,c)}</b><small class="mut">${c==='EUR'?fmtPu(tot?x.eur/tot:0)+' of cash':fmtE(x.eur)+' · '+fmtPu(tot?x.eur/tot:0)}</small></div>`).join('')}
+        <div class="kpi"><span>Interest / year</span><b class="up">${fmtE(int)}</b><small class="mut">avg ${fmtN(wr*100,2)}% on all cash</small></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn" id="cUpd">Update balances</button><button class="btn ghost" id="cAdd">+ Add account</button></div></div>
+    <div class="card"><div class="ch"><div><h2>Checks</h2><p>What needs attention</p></div></div><div class="mv" style="grid-template-columns:minmax(0,1fr) auto">
+      ${stale.length?`<div class="nm" style="white-space:normal"><span class="tag t-warn">Update</span> ${stale.length} balance${stale.length>1?'s are':' is'} missing or older than 5 weeks</div><div></div>`:'<div class="nm"><span class="tag t-lead">Fresh</span> All balances updated in the last 5 weeks</div><div></div>'}
+      ${over.length?over.map(x=>`<div class="nm" style="white-space:normal"><span class="tag t-lag">Above guarantee</span> ${esc(x.bank)}: ${fmtC(x.v,x.z)} is above the statutory ${fmtC(PROTECT[x.z],x.z)} deposit guarantee</div><div></div>`).join(''):`<div class="nm" style="white-space:normal"><span class="tag t-lead">Covered</span> Every bank is within the statutory deposit guarantee (€100k EU · ₹5 lakh India, per bank and person)</div><div></div>`}
+      ${(()=>{const idle=C.filter(c=>c.eur>2000&&!c.rate&&c.type!=='Broker cash');return idle.length?`<div class="nm" style="white-space:normal"><span class="tag t-info">Idle</span> ${fmtE(idle.reduce((s,c)=>s+c.eur,0))} sits at 0% in ${idle.map(c=>esc(c.name)).join(', ')}</div><div></div>`:''})()}
+    </div>${cashHistory()?'<div class="chart sm mt"><canvas id="cCash"></canvas></div>':'<p class="note">A history chart appears after your second balance update.</p>'}</div></div>
+  <div class="card mt"><div class="ch"><div><h2>Accounts</h2><p>Tap an account to edit · balances in their own currency, € at today's rate</p></div>
+    <div class="seg">${[['country','Country'],['bank','Bank'],['type','Type'],['ccy','Currency']].map(([k,l])=>`<button data-cg="${k}" class="${S.cashGroup===k?'on':''}">${l}</button>`).join('')}</div></div>
+    ${Object.entries(groups).sort((a,b)=>gsum(b[1])-gsum(a[1])).map(([k,a])=>`<div class="hgrp"><div><b>${esc(k)}</b> <span class="mut">· ${a.length}</span><small>${fmtPu(tot?gsum(a)/tot:0)} of cash</small></div><div class="num" style="text-align:right"><b>${fmtE(gsum(a))}</b></div></div>
+      <div class="grid g3" style="gap:0 10px">${a.sort((x,y)=>(y.eur||0)-(x.eur||0)).map(card).join('')}</div>`).join('')}
+    <p class="note">Interest is an estimate: balance × rate for a full year. The deposit check treats each bank and person separately; broker cash is usually held at partner banks.</p></div>`;
+  el.querySelectorAll('[data-cg]').forEach(b=>b.onclick=()=>{S.cashGroup=b.dataset.cg;rCash()});
+  el.querySelectorAll('[data-cash]').forEach(e=>e.onclick=()=>openCashForm(e.dataset.cash));
+  $('cUpd').onclick=openCashUpdate;$('cAdd').onclick=()=>openCashForm(null);
+  const h=cashHistory();if(h)S.charts.cash=new Chart($('cCash'),{type:'line',data:{labels:h.map(x=>fmtDay(x[0],{day:'numeric',month:'short',year:'2-digit'})),datasets:[{data:h.map(x=>x[1]),borderColor:css('--gold'),backgroundColor:`rgba(${css('--acc-rgb')},.15)`,fill:true,pointRadius:3,borderWidth:2,tension:.2}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+fmtE(c.parsed.y)}}},scales:{x:{grid:{display:false}},y:{position:'right',ticks:{callback:v=>kfmt(v)}}}}});
+}
+/* total cash in € on each date a balance was updated (each account carried forward, at today's rate) */
+function cashHistory(){const C=S.M.cashAcc;const dates=new Set();C.forEach(c=>(c.history||[]).forEach(h=>dates.add(h.date)));const D=[...dates].sort();if(D.length<2)return null;
+  return D.map(d=>{let s=0;C.forEach(c=>{const hs=(c.history||[]).filter(h=>h.date<=d);if(hs.length){const fx=fxNow(c.ccy)||1;s+=hs[hs.length-1].balance/fx}});return [dayNum(Date.parse(d+'T12:00:00Z')/1000),s]})}
+function setBalance(c,bal,date){const d=date||todayISO();c.balance=bal;c.updated=d;c.history=(c.history||[]).filter(h=>h.date!==d);c.history.push({date:d,balance:bal});c.history.sort((a,b)=>a.date.localeCompare(b.date));if(c.history.length>120)c.history=c.history.slice(-120)}
+function openCashUpdate(){
+  const H=S.H,m=$('modal'),C=H.cashAccounts||[];
+  m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>Update balances</h2>
+  <p class="note" style="margin-top:6px">Fields show the last balances. Change what moved; saving confirms every filled-in balance as of the date above and adds it to the history. Empty fields are skipped.</p>
+  <form class="form mt" id="cuf"><label style="max-width:220px">Date<input type="date" name="date" value="${todayISO()}" max="${todayISO()}"></label>
+    ${C.map((c,i)=>`<label style="display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px;align-items:center;color:var(--text);font-size:13.5px">
+      <span>${esc(c.name)}<small style="display:block;color:var(--muted);font-size:11px">${esc(c.bank)} · ${esc(c.ccy||'EUR')}${c.updated?' · last '+esc(c.updated):''}</small></span>
+      <input type="number" step="any" inputmode="decimal" data-i="${i}" value="${c.balance??''}" placeholder="${esc(c.ccy||'EUR')}"></label>`).join('')}
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" type="submit">Save balances</button><button class="btn ghost" type="button" id="cuX">Cancel</button></div></form>`;
+  m.classList.add('on');$('scrim').classList.add('on');sheetOpened();$('mx').onclick=$('cuX').onclick=closeAll;
+  $('cuf').onsubmit=async e=>{e.preventDefault();const d=e.target.date.value||todayISO();let n=0;
+    e.target.querySelectorAll('[data-i]').forEach(inp=>{const c=C[+inp.dataset.i];const v=inp.value.trim();if(v==='')return;const b=+v;if(b!==+c.balance||c.updated!==d){setBalance(c,b,d);n++}});
+    await persist();build();render();closeAll();toast(n?n+' balance'+(n>1?'s':'')+' updated':'Nothing changed')};
+}
+function openCashForm(id){
+  const H=S.H,m=$('modal');H.cashAccounts=H.cashAccounts||[];const ex=id?H.cashAccounts.find(c=>c.id===id):null;
+  const c=ex?{...ex}:{name:'',bank:'',type:'Giro',ccy:'EUR',country:'Germany',owner:'Me',rate:null,balance:null,notes:''};
+  const opt=(a,v)=>a.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');
+  m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>${ex?'Edit cash account':'Add cash account'}</h2>
+  <p class="note" style="margin-top:6px">No account numbers or IBANs are stored – only a name you recognise.</p>
+  <form class="form mt" id="cf" autocomplete="off">
+    <div class="row2"><label>Name *<input type="text" name="name" required value="${esc(c.name)}" placeholder="e.g. DKB Tagesgeld"></label><label>Bank / provider *<input type="text" name="bank" required value="${esc(c.bank)}" list="banks"></label></div>
+    <datalist id="banks">${[...new Set((H.cashAccounts||[]).map(x=>x.bank))].map(b=>`<option value="${esc(b)}">`).join('')}</datalist>
+    <div class="row2"><label>Type<select name="type">${opt(CASH_TYPES,c.type)}</select></label><label>Currency<select name="ccy">${opt(['EUR','INR','USD','GBP','CHF'],c.ccy||'EUR')}</select></label></div>
+    <div class="row2"><label>Country<input type="text" name="country" value="${esc(c.country||'')}" list="ctry"></label><label>Owner<input type="text" name="owner" value="${esc(c.owner||'Me')}" placeholder="Me, Joint, Child…"></label></div>
+    <datalist id="ctry"><option value="Germany"><option value="India"><option value="EU / online"></datalist>
+    <div class="row2"><label>Balance<input type="number" step="any" inputmode="decimal" name="balance" value="${c.balance??''}"></label><label>Interest rate % p.a.<input type="number" step="0.01" name="rate" value="${c.rate??''}" placeholder="0"></label></div>
+    <label>Notes<input type="text" name="notes" value="${esc(c.notes||'')}" placeholder="e.g. promo rate until March, emergency fund"></label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" type="submit">${ex?'Save':'Add account'}</button><button class="btn ghost" type="button" id="cfX">Cancel</button>${ex?'<button class="btn danger" type="button" id="cfDel">Delete</button>':''}</div>
+    ${ex&&ex.history&&ex.history.length?`<div class="eyebrow mt">Balance history</div><div class="mv mt">${[...ex.history].reverse().slice(0,12).map(h=>`<div class="nm">${esc(h.date)}</div><div class="r">${fmtC(h.balance,c.ccy,2)}</div><div></div>`).join('')}</div>`:''}
+  </form>`;
+  m.classList.add('on');$('scrim').classList.add('on');sheetOpened();$('mx').onclick=$('cfX').onclick=closeAll;
+  if(ex)$('cfDel').onclick=async()=>{const b=$('cfDel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete';return}H.cashAccounts=H.cashAccounts.filter(x=>x!==ex);await persist();build();render();closeAll()};
+  $('cf').onsubmit=async e=>{e.preventDefault();const f=e.target,num=v=>v.trim()===''?null:+v;
+    const o={...(ex||{id:'c'+Date.now()}),name:f.name.value.trim(),bank:f.bank.value.trim(),type:f.type.value,ccy:f.ccy.value,country:f.country.value.trim(),owner:f.owner.value.trim()||'Me',rate:num(f.rate.value),notes:f.notes.value.trim()};
+    const b=num(f.balance.value);if(b!=null&&(b!==+(ex&&ex.balance)||!ex))setBalance(o,b);else if(b==null){o.balance=null}
+    if(ex)H.cashAccounts[H.cashAccounts.indexOf(ex)]=o;else H.cashAccounts.push(o);
+    await persist();build();render();closeAll();toast(ex?'Account saved':'Account added')};
 }
 
 function emptyState(){
