@@ -1782,14 +1782,108 @@ $('btnSettings').onclick=()=>{if(S.H)openSettings();else emptyState()};
 $('btnAdd').onclick=()=>{if(S.H)openForm(null);else emptyState()};
 $('btnRefresh').onclick=async()=>{try{await loadPrices();if(S.H){build();render()}toast('Prices reloaded')}catch(e){toast('Could not load prices')}};
 let _rs;window.addEventListener('resize',()=>{clearTimeout(_rs);_rs=setTimeout(()=>{if(S.M&&S.page==='signals')treemap()},200)});
+/* ====================================================================== briefing
+   A weekly-style summary built from the same model the pages use. Called by the scheduled job in the private
+   data repo (headless browser) and handed to Home Assistant / email. Returns figures, a spoken text, plain text and HTML. */
+function briefing(){
+  const M=S.M;if(!M)return null;
+  const now=Date.now(),tz='Europe/Berlin';
+  const hr=+new Intl.DateTimeFormat('en-GB',{hour:'numeric',hour12:false,timeZone:tz}).format(now);
+  const when=new Intl.DateTimeFormat('en-GB',{weekday:'long',hour:'2-digit',minute:'2-digit',timeZone:tz}).format(new Date(S.P.ts*1000));
+  const greet=hr<5?'Good evening':hr<12?'Good morning':hr<18?'Good afternoon':'Good evening';
+  const sumR=(L,k)=>{let a=0,b=0;L.forEach(p=>{const r=p.ret[k];if(r!=null&&p.value){a+=p.value;b+=p.value/(1+r)}});return b?{e:a-b,p:a/b-1}:{e:0,p:null}};
+  const isC=p=>p.type==='Crypto';
+  const eq=M.ok.filter(p=>!isC(p)&&!p.manual),cr=M.ok.filter(isC);
+  const eqV=M.invested-M.pos.filter(isC).reduce((s,p)=>s+p.value,0),crV=M.pos.filter(isC).reduce((s,p)=>s+p.value,0);
+  const eqW=sumR(eq,'1W'),crW=sumR(cr,'1W'),eqD=sumR(eq,'1D'),crD=sumR(cr,'1D');
+  // gold: today's value against the value at last week's price
+  let gW={e:0,p:null},gD={e:0,p:null};const g=M.gold&&M.gold.eur?M.gold:null;
+  if(g){const pts=gPts(),t7=g.pt.t-7*86400;let p7=null;for(const p of pts)if(p.t<=t7)p7=p;
+    if(p7){const v7=g.items.reduce((s,it)=>s+gToEUR(gVal(it,p7,'market',g.cfg),it.ccy,p7),0);gW={e:g.eur-v7,p:v7?g.eur/v7-1:null}}
+    gD={e:g.dayEUR||0,p:g.eur-g.dayEUR?g.dayEUR/(g.eur-g.dayEUR):null}}
+  const cash=M.cash||0,total=M.total;
+  const weekE=eqW.e+crW.e+gW.e,dayE=eqD.e+crD.e+gD.e;
+  const weekP=total-weekE?weekE/(total-weekE):null,dayP=total-dayE?dayE/(total-dayE):null;
+  const invW=sumR(M.ok.filter(p=>!p.manual),'1W');
+  const bq=S.P.q[S.bench],bW=benchRet('1W'),bName=S.bench==='EUNL.DE'||S.bench==='IWDA.AS'?'MSCI World':(bq&&bq.n)||S.bench;
+  // names that read well aloud
+  const short=n=>String(n||'').replace(/\(.*?\)/g,'').replace(/\b(Inc|Incorporated|Corp|Corporation|plc|PLC|AG|SE|N\.?V|S\.?A|Ltd|Limited|Holdings?|Group|Class [A-C]|Co|UCITS|USD|EUR|Acc|Dist|ADR)\b\.?/g,'').replace(/[,.]+\s*$/,'').replace(/\s{2,}/g,' ').trim();
+  const mv=M.ok.filter(p=>!p.manual&&p.ret['1W']!=null).map(p=>({name:short(p.name),symbol:p.symbol,account:p.account,pct:p.ret['1W'],eur:p.retE['1W']||0,crypto:isC(p)}));
+  const merged={};mv.forEach(x=>{const k=x.symbol;if(!merged[k])merged[k]={...x};else merged[k].eur+=x.eur});const U=Object.values(merged);
+  const best=[...U].sort((a,b)=>b.pct-a.pct).slice(0,3),worst=[...U].sort((a,b)=>a.pct-b.pct).slice(0,3);
+  const drivers=[...U].sort((a,b)=>Math.abs(b.eur)-Math.abs(a.eur)).slice(0,3);
+  // signals worth a mention
+  const SIGK=[['Golden cross','Golden cross'],['Death cross','Death cross'],['Unusual move','Unusual move today'],['Near 52w high','Near 52-week high'],['Near 52w low','Near 52-week low'],['Thesis check','30%+ below cost'],['Update valuation','Valuation out of date']];
+  const sig=[];const seenS=new Set();
+  for(const p of M.pos){const t=(p.tags||[]).map(x=>x[0]),nm=short(p.name);
+    for(const [k] of SIGK)if(t.includes(k)&&!seenS.has(k+'|'+nm)){seenS.add(k+'|'+nm);sig.push({name:nm,signal:k})}}
+  const sigG=SIGK.map(([k,lab])=>({label:lab,names:sig.filter(x=>x.signal===k).map(x=>x.name)})).filter(x=>x.names.length);
+  const conc=M.pos.filter(p=>p.w>0.1).map(p=>({name:short(p.name),w:p.w})).sort((a,b)=>b.w-a.w);
+  // housekeeping
+  const deps=(M.cashAcc||[]).filter(c=>c.dep&&c.daysLeft!=null&&c.daysLeft<=30).map(c=>({name:c.name,bank:c.bank||'',days:c.daysLeft,eur:c.eur,matured:c.matured}));
+  const due=dueMonth(),dueName=due?new Date(due+'-15T12:00:00Z').toLocaleString('en-GB',{month:'long',timeZone:'UTC'}):null;
+  const noCost=M.pos.filter(p=>p.cost==null&&!p.manual).length,noQty=M.pos.filter(p=>p.noQty).length;
+  // ---------- spoken (about 45 seconds; words, not symbols)
+  const sEur=v=>{const a=Math.abs(v);return a>=1e6?(Math.round(a/1e4)/100)+' million euros':a>=1e4?Math.round(a/1e3)+' thousand euros':a>=1000?(Math.round(a/100)*100).toLocaleString('en-GB')+' euros':Math.round(a/10)*10+' euros'};
+  const sPct=v=>{const a=Math.abs(v*100);return (a>=10?Math.round(a):Math.round(a*10)/10)+' percent'};
+  const dir=(v,up='up',down='down')=>v>=0?up:down;
+  const say=[];
+  say.push(`${greet}. Here is your portfolio briefing, with prices as of ${when}.`);
+  say.push(`Your net worth is ${sEur(total)}, ${weekP==null?'':`${dir(weekE)} ${sEur(weekE)}, or ${sPct(weekP)}, over the past week`}.`);
+  const parts=[];if(eqW.p!=null)parts.push(`stocks and funds ${dir(eqW.e,'gained','lost')} ${sPct(eqW.p)}${bW!=null?`, against ${bW>=0?'':'minus '}${sPct(bW)} for the ${bName}`:''}`);
+  if(crV&&crW.p!=null)parts.push(`crypto ${dir(crW.e,'rose','fell')} ${sPct(crW.p)}`);if(g&&gW.p!=null)parts.push(`gold ${dir(gW.e,'rose','fell')} ${sPct(gW.p)}`);
+  if(parts.length)say.push(parts.join('; ').replace(/^./,c=>c.toUpperCase())+'.');
+  if(dayP!=null&&Math.abs(dayE)>=1)say.push(`Today you are ${dir(dayE)} ${sPct(dayP)}.`);
+  if(best[0]&&best[0].pct>0)say.push(`Best this week: ${best[0].name}, up ${sPct(best[0].pct)}${best[1]&&best[1].pct>0?`, then ${best[1].name}, up ${sPct(best[1].pct)}`:''}.`);
+  if(worst[0]&&worst[0].pct<0)say.push(`Weakest: ${worst[0].name}, down ${sPct(worst[0].pct)}${worst[1]&&worst[1].pct<0?`, and ${worst[1].name}, down ${sPct(worst[1].pct)}`:''}.`);
+  const cross=sig.filter(x=>/cross/.test(x.signal));if(cross.length)say.push(cross.map(x=>`${x.name} just formed a ${x.signal.toLowerCase()}`).join('. ')+'.');
+  const heads=[];deps.forEach(d=>heads.push(d.matured?`your ${d.name} deposit has matured`:`your ${d.name} deposit matures in ${d.days} day${d.days===1?'':'s'}`));
+  if(dueName)heads.push(`the ${dueName} cash entry is due`);
+  if(heads.length)say.push('Heads up: '+heads.join(', and ')+'.');
+  say.push(`Cash stands at ${sEur(cash)}.`);
+  const speech=say.join(' ');
+  // ---------- written
+  const E=v=>fmtE(v),SE=v=>fmtSE(v),P=(v,d=1)=>fmtP(v,d);
+  const rows=[['Stocks & funds',eqV,eqW],...(crV?[['Crypto',crV,crW]]:[]),...(g?[['Gold',g.eur,gW]]:[]),['Cash',cash,{e:0,p:null}]];
+  const lines=[`Portfolio briefing · prices as of ${when} (Berlin)`,'',`Net worth ${E(total)}  ·  week ${SE(weekE)} (${P(weekP,2)})  ·  today ${SE(dayE)} (${P(dayP,2)})`,'',
+    ...rows.map(r=>`  ${r[0].padEnd(15)} ${E(r[1]).padStart(12)}   week ${r[2].p==null?'—':P(r[2].p,1)+'  '+SE(r[2].e)}`),
+    '',`Stocks & funds ${P(eqW.p,2)} vs ${bName} ${P(bW,2)} this week`,'',
+    'Best this week:  '+best.map(x=>`${x.name} ${P(x.pct)}`).join(', '),'Weakest:         '+worst.map(x=>`${x.name} ${P(x.pct)}`).join(', '),
+    'Biggest € moves: '+drivers.map(x=>`${x.name} ${SE(x.eur)}`).join(', ')];
+  if(sigG.length)lines.push('','Signals',...sigG.map(x=>`  ${x.label}: ${x.names.join(', ')}`));
+  if(conc.length)lines.push('Concentration: '+conc.map(x=>`${x.name} ${fmtPu(x.w)} of investments`).join(', '));
+  const hk=[...deps.map(d=>d.matured?`${d.name} has matured – update it on the Cash page`:`${d.name} matures in ${d.days} days (${E(d.eur)})`),...(dueName?[`${dueName} cash entry is due`]:[]),
+    ...(noQty?[`${noQty} holding(s) need a quantity`]:[]),...(noCost?[`${noCost} holding(s) have no cost yet`]:[])];
+  if(hk.length)lines.push('','To do: '+hk.join('; '));
+  const url='https://ngangom01.github.io/portfolio-dashboard/';lines.push('',url);
+  const col=v=>v==null||v===0?'#555':v>0?'#0a8a5a':'#c0392b';
+  const td='padding:6px 10px;border-bottom:1px solid #eee';
+  const html=`<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:auto;color:#111">
+<div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#888">Portfolio briefing · ${esc(when)}</div>
+<div style="font-size:30px;font-weight:700;margin:6px 0 2px">${E(total)}</div>
+<div style="font-size:14px"><span style="color:${col(weekE)}">${SE(weekE)} · ${P(weekP,2)}</span> this week &nbsp;·&nbsp; <span style="color:${col(dayE)}">${P(dayP,2)}</span> today</div>
+<table style="border-collapse:collapse;width:100%;margin:16px 0;font-size:14px">${rows.map(r=>`<tr><td style="${td}">${r[0]}</td><td style="${td};text-align:right">${E(r[1])}</td><td style="${td};text-align:right;color:${col(r[2].e)}">${r[2].p==null?'—':P(r[2].p)}</td></tr>`).join('')}</table>
+<p style="font-size:14px">Stocks &amp; funds <b style="color:${col(eqW.e)}">${P(eqW.p,2)}</b> vs ${esc(bName)} <b>${P(bW,2)}</b> this week.</p>
+<p style="font-size:14px;line-height:1.6"><b>Best:</b> ${best.map(x=>`${esc(x.name)} <span style="color:${col(x.pct)}">${P(x.pct)}</span>`).join(', ')}<br><b>Weakest:</b> ${worst.map(x=>`${esc(x.name)} <span style="color:${col(x.pct)}">${P(x.pct)}</span>`).join(', ')}<br><b>Biggest € moves:</b> ${drivers.map(x=>`${esc(x.name)} <span style="color:${col(x.eur)}">${SE(x.eur)}</span>`).join(', ')}</p>
+${sigG.length?`<p style="font-size:14px;line-height:1.6"><b>Signals</b><br>${sigG.map(x=>`${esc(x.label)}: ${x.names.map(esc).join(', ')}`).join('<br>')}</p>`:''}
+${conc.length?`<p style="font-size:14px"><b>Concentration:</b> ${conc.map(x=>`${esc(x.name)} ${fmtPu(x.w)}`).join(', ')} of investments</p>`:''}
+${hk.length?`<p style="font-size:14px;background:#fff7e0;padding:10px 12px;border-radius:8px"><b>To do:</b> ${hk.map(esc).join('; ')}</p>`:''}
+<p style="margin-top:20px"><a href="${url}" style="background:#111;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-size:14px">Open dashboard</a></p></div>`;
+  const r2=v=>v==null?null:Math.round(v*100)/100,r4=v=>v==null?null:Math.round(v*1e4)/1e4;
+  return {generated:new Date().toISOString(),pricesAt:new Date(S.P.ts*1000).toISOString(),asOf:when,
+    netWorth:r2(total),week:{eur:r2(weekE),pct:r4(weekP)},day:{eur:r2(dayE),pct:r4(dayP)},
+    parts:{stocks:{eur:r2(eqV),weekPct:r4(eqW.p)},crypto:{eur:r2(crV),weekPct:r4(crW.p)},gold:{eur:r2(g?g.eur:0),weekPct:r4(gW.p)},cash:{eur:r2(cash)}},
+    investments:{eur:r2(M.invested),weekPct:r4(invW.p)},benchmark:{name:bName,weekPct:r4(bW)},
+    best,worst,drivers,signals:sig,concentration:conc,deposits:deps,cashDue:due,speech,text:lines.join('\n'),html,subject:`Portfolio ${fmtE(total)} · ${P(weekP,1)} this week`}
+}
 (async function boot(){
   setTheme(S.theme);
-  try{await loadPrices()}catch(e){$('app').innerHTML='<div class="card empty"><h2>No price data yet</h2><p>Run the “Update prices & deploy” workflow in GitHub Actions once.</p></div>';$('liveTxt').textContent='No data';return}
+  try{await loadPrices()}catch(e){$('app').innerHTML='<div class="card empty"><h2>No price data yet</h2><p>Run the “Update prices & deploy” workflow in GitHub Actions once.</p></div>';$('liveTxt').textContent='No data';window.nexusReady='no-prices';return}
   $('liveTxt').textContent='Prices '+new Date(S.P.ts*1000).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'});
   const src=await loadHoldings();
-  if(!src){emptyState();return}
+  if(!src){emptyState();window.nexusReady='no-holdings';return}
   build();render();
-  goldLoad().then(()=>{build();render()});
+  goldLoad().then(()=>{build();render();window.nexusReady=true});
   setInterval(async()=>{try{const old=S.P.ts;await loadPrices();if(S.P.ts!==old){build();render()}}catch(e){}},5*60*1000);
 })();
 </script>
