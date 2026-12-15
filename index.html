@@ -1040,6 +1040,7 @@ let _rs;window.addEventListener('resize',()=>{clearTimeout(_rs);_rs=setTimeout((
 (async function boot(){
   setTheme(S.theme);
   try{await loadPrices()}catch(e){$('app').innerHTML='<div class="card empty"><h2>No price data yet</h2><p>Run the “Update prices & deploy” workflow in GitHub Actions once.</p></div>';$('liveTxt').textContent='No data';return}
+  $('liveTxt').textContent='Prices '+new Date(S.P.ts*1000).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'});
   const src=await loadHoldings();
   if(!src){emptyState();return}
   build();render();
