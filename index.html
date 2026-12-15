@@ -452,13 +452,14 @@ function cashModel(H,today){
 function manualQ(h){if(blank(h.manualPrice))return null;const px=+h.manualPrice;return {n:h.name,cur:h.manualCcy||'EUR',p:px,pc:px,x:'Manual valuation'+(h.manualDate?' · '+h.manualDate:''),t:'PRIVATE',manual:true}}
 
 /* ---- institution logos (site icon via DuckDuckGo's icon service; initials if it doesn't load) and coin icons ---- */
-const INST=[[/trade ?republic|kinderdepot/i,'traderepublic.com'],[/scalable/i,'scalable.capital'],[/degiro/i,'degiro.com'],[/zerodha/i,'zerodha.com'],
-  [/airbus|commerz/i,'commerzbank.de'],[/crowdcube/i,'crowdcube.com'],[/\bdkb\b/i,'dkb.de'],[/\bing\b/i,'ing.de'],[/comdirect/i,'comdirect.de'],[/openbank/i,'openbank.de'],
-  [/volkswagen|vw bank/i,'vwfs.de'],[/revolut/i,'revolut.com'],[/\bwise\b/i,'wise.com'],[/icici/i,'icicibank.com'],[/axis/i,'axisbank.com']];
+/* icon address per institution, each checked by hand; 'g:' = Google's icon service where DuckDuckGo has none or only a tiny one */
+const INST=[[/trade ?republic|kinderdepot/i,'traderepublic.com'],[/scalable/i,'www.scalable.capital'],[/degiro/i,'degiro.com'],[/zerodha/i,'zerodha.com'],
+  [/airbus|commerz/i,'g:www.commerzbank.de'],[/crowdcube/i,'g:crowdcube.com'],[/\bdkb\b/i,'www.dkb.de'],[/\bing\b/i,'ing.com'],[/comdirect/i,'www.comdirect.de'],[/openbank/i,'www.openbank.de'],
+  [/volkswagen|vw bank/i,'www.volkswagen-bank.de'],[/revolut/i,'revolut.com'],[/\bwise\b/i,'wise.com'],[/icici/i,'www.icici.bank.in'],[/axis/i,'axisbank.com']];
 function instDomain(...names){for(const n of names){if(!n)continue;for(const [re,d] of INST)if(re.test(n))return d}return null}
 const initials=n=>String(n||'?').replace(/[^A-Za-z0-9 ]/g,' ').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
 function instLogo(name,extra,size=20){if(!S.logos)return '';const d=(extra&&extra.domain)||instDomain(name,extra&&extra.bank,extra&&extra.broker);if(!d)return '';
-  return `<span class="ilogo" style="--sz:${size}px" aria-hidden="true"><b>${esc(initials(name))}</b><img src="https://icons.duckduckgo.com/ip3/${encodeURIComponent(d)}.ico" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`}
+  return `<span class="ilogo" style="--sz:${size}px" aria-hidden="true"><b>${esc(initials(name))}</b><img src="${d.startsWith('g:')?'https://www.google.com/s2/favicons?sz=64&domain='+encodeURIComponent(d.slice(2)):'https://icons.duckduckgo.com/ip3/'+encodeURIComponent(d)+'.ico'}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`}
 const accLogo=(name,size)=>instLogo(name,accInfo(name),size);
 const COIN_ICONS=new Set('btc eth bnb link ltc doge ada xrp sol dot matic usdt usdc trx avax xlm atom etc bch xmr uni aave algo vet fil icp near shib dai'.split(' '));
 function coinBadge(code,col){const c=String(code).toLowerCase();return `<span class="coin" style="background:${col}"><b>${esc(String(code).slice(0,4))}</b>${S.logos&&COIN_ICONS.has(c)?`<img src="https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/${c}.svg" alt="" loading="lazy" onerror="this.remove()">`:''}</span>`}
@@ -1179,7 +1180,7 @@ function openSettings(focusSym){
       <label>Theme<select id="thSel"><option value="nexus">Nexus (futuristic)</option><option value="jarvis">J.A.R.V.I.S</option><option value="light">Bright</option><option value="aurum">Aurum (gold dashboard)</option></select></label>
       <label>Benchmark<select id="bSel">${Object.entries(S.P.bench||{}).map(([k,v])=>`<option value="${esc(k)}" ${k===S.bench?'selected':''}>${esc(v)} (${esc(k)})</option>`).join('')}</select></label>
       <label>Risk-free rate % (for Sharpe)<input type="number" step="0.1" id="rfIn" value="${S.rf}"></label>
-      <label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="logoIn" ${S.logos?'checked':''}> Show bank, broker and coin logos <span class="fnt" style="font-size:11px">(loaded from DuckDuckGo’s icon service and jsDelivr)</span></label></div></div>
+      <label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="logoIn" ${S.logos?'checked':''}> Show bank, broker and coin logos <span class="fnt" style="font-size:11px">(loaded from DuckDuckGo’s and Google’s icon services and jsDelivr)</span></label></div></div>
   </div>`;
   m.classList.add('on');$('scrim').classList.add('on');sheetOpened();$('thSel').value=S.theme;
   $('mx').onclick=closeAll;
