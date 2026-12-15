@@ -237,7 +237,7 @@ table.h tr.tot td{font-weight:800;border-top:1px solid var(--line);background:va
 .empty{text-align:center;padding:60px 20px;max-width:620px;margin:0 auto}
 .empty h2{margin-bottom:10px}
 .empty p{color:var(--muted);margin-bottom:18px}
-#hcards,.msort{display:none}
+#hcards,.msort,.tcards{display:none}
 .hcard{border:1px solid var(--line2);border-radius:14px;padding:12px;margin-top:8px;background:rgba(255,255,255,.015);cursor:pointer}
 .hc-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
 .hc-name{font-weight:600;font-size:14.5px;line-height:1.3;min-width:0}
@@ -253,7 +253,7 @@ table.h tr.tot td{font-weight:800;border-top:1px solid var(--line);background:va
 .sheet-x{display:none}
 @media (max-width:640px){
   #hcards{display:block}.msort{display:flex;gap:8px;align-items:center;margin-bottom:4px}.msort label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
-  #pg-holdings .tbl-wrap{display:none}
+  #pg-holdings .tbl-wrap,#pg-realised .tbl-wrap{display:none}.tcards{display:block}
   .drawer,.modal{padding-bottom:110px}
   .modal{inset:0;transform:none;width:100vw;max-height:none;height:100%;border-radius:0;border:0}
   body.sheet-open .sheet-x{display:flex;position:fixed;left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));z-index:80;
@@ -292,6 +292,7 @@ footer{margin-top:40px;color:var(--faint);font-size:11.5px;line-height:1.6}
   <button data-p="signals">Signals</button>
   <button data-p="risk">Risk</button>
   <button data-p="allocation">Allocation</button>
+  <button data-p="realised">Realised</button>
 </nav>
 <div class="banner" id="banner"></div>
 <div id="app"></div>
@@ -405,7 +406,8 @@ function build(){
         if(p.pl!=null)p.fxEff=p.pl-p.plLocal/fxNow(p.costCcy)}}
     pos.push(p);
   }
-  const watch=pos.filter(p=>p.watch);for(let i=pos.length-1;i>=0;i--)if(pos[i].watch)pos.splice(i,1);
+  const watch=pos.filter(p=>p.watch&&!p.closed),closed=pos.filter(p=>p.closed);for(let i=pos.length-1;i>=0;i--)if(pos[i].watch||pos[i].closed)pos.splice(i,1);
+  const realizedAll=H.positions.filter(h=>!h.watch).reduce((s,h)=>s+(+h.realizedEUR||0),0);
   const cash=Object.values(H.cashEUR||{}).reduce((s,x)=>s+(+x||0),0);
   const invested=pos.reduce((s,p)=>s+p.value,0);
   pos.forEach(p=>p.w=invested?p.value/invested:0);
@@ -458,7 +460,7 @@ function build(){
   // position return matrix (1Y) for risk
   const N=Math.min(261,days.length-1),T0=days.length-N;
   const R=ok.map((p,i)=>{const a=[];for(let t=T0;t<days.length;t++){const x0=px[i][t-1],x1=px[i][t];a.push(x0&&x1?x1/x0-1:0)}return a});
-  S.M={today,snapDay,pos,watch,ok,cash,invested,total:invested+cash,days,valSeries,ret,bser,R,T0};
+  S.M={today,snapDay,pos,watch,closed,realizedAll,ok,cash,invested,total:invested+cash,days,valSeries,ret,bser,R,T0};
   S.M.risk=risk();
 }
 
@@ -577,8 +579,8 @@ function render(){
   destroyCharts();chartDefaults();
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===S.page));
   const app=$('app');
-  app.innerHTML=['overview','holdings','signals','risk','allocation'].map(p=>`<section class="page ${p===S.page?'on':''}" id="pg-${p}"></section>`).join('');
-  ({overview:rOverview,holdings:rHoldings,signals:rSignals,risk:rRisk,allocation:rAllocation})[S.page]();
+  app.innerHTML=['overview','holdings','signals','risk','allocation','realised'].map(p=>`<section class="page ${p===S.page?'on':''}" id="pg-${p}"></section>`).join('');
+  ({overview:rOverview,holdings:rHoldings,signals:rSignals,risk:rRisk,allocation:rAllocation,realised:rRealised})[S.page]();
   const ts=new Date(S.P.ts*1000),age=(Date.now()/1000-S.P.ts)/60;
   $('liveTxt').textContent=(S.P.sim?'Preview data · ':'')+'Updated '+ts.toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'});
   $('liveDot').classList.toggle('stale',age>60||!!S.P.sim);
@@ -601,7 +603,7 @@ function benchRet(per){const q=S.P.q[S.bench];if(!q)return null;if(per==='1D')re
 function rOverview(){
   const M=S.M,el=$('pg-overview'),R=M.risk;
   const dayE=M.ok.reduce((s,p)=>s+p.dayE,0),prev=M.ok.reduce((s,p)=>s+p.prevValue,0);
-  const cost=M.pos.reduce((s,p)=>s+(p.cost||0),0),unr=M.pos.reduce((s,p)=>s+(p.pl||0),0),real=M.pos.reduce((s,p)=>s+p.realized,0);
+  const cost=M.pos.reduce((s,p)=>s+(p.cost||0),0),unr=M.pos.reduce((s,p)=>s+(p.pl||0),0),real=M.realizedAll;
   const ups=M.ok.filter(p=>p.dayP>0).length,downs=M.ok.filter(p=>p.dayP<0).length;
   const leaders=M.pos.filter(p=>primarySignal(p)==='Leaders').length,lag=M.pos.filter(p=>primarySignal(p)==='Laggards').length;
   const health=Math.round(Math.max(0,Math.min(100,
@@ -984,12 +986,13 @@ function openDetail(id){
     <div class="legend"><span><i style="background:${css('--gold')}"></i>Price</span><span><i style="background:${css('--s2')}"></i>50-day</span><span><i style="background:${css('--s7')}"></i>200-day</span></div>
     <p class="note">${esc(p.account||'Unassigned')}${accInfo(p.account).broker&&accInfo(p.account).broker!==p.account?' ('+esc(accInfo(p.account).broker)+')':''} · ${esc(p.type)} · ${esc(p.sector)} · ${esc(p.region)}${p.realized?' · realised '+fmtSE(p.realized):''}${p.buyDate?' · since '+esc(p.buyDate):''}${p.avgPrice?' · avg buy '+fmtN(p.avgPrice,2)+' '+esc(p.priceCcy||''):''}<br>
     ${p.verified?'<span class="up">✓ Quantity checked</span>':p.noQty?'<span style="color:var(--warn)">No quantity yet – add it to value this holding</span>':p.implied?'<span style="color:var(--warn)">Quantity estimated from the snapshot – please verify</span>':''}${p.notes?'<br>'+esc(p.notes):''}</p>
-    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn ghost" id="dedit">Edit holding</button><a class="btn ghost" style="text-decoration:none" target="_blank" rel="noopener" href="https://finance.yahoo.com/quote/${encodeURIComponent(p.symbol)}">Yahoo Finance ↗</a></div>`;
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${p.watch?'':`<button class="btn" id="dsell">Sell</button><button class="btn ghost" id="dbuy">Buy more</button>`}<button class="btn ghost" id="dedit">Edit</button><a class="btn ghost" style="text-decoration:none" target="_blank" rel="noopener" href="https://finance.yahoo.com/quote/${encodeURIComponent(p.symbol)}">Yahoo Finance ↗</a></div>`;
   const lots=p.watch?[]:S.M.pos.filter(x=>x.symbol===p.symbol&&x!==p);
   if(lots.length)dr.insertAdjacentHTML('beforeend',`<div class="eyebrow mt">Also held in</div><div class="mv mt">${lots.map(x=>`<div class="nm" data-id="${esc(x.id)}">${esc(x.account)}</div><div class="r">${fmtE(x.value)}</div><div class="r ${cls(x.pl)}" style="font-weight:500">${x.pl==null?'—':fmtSE(x.pl)}</div>`).join('')}</div>`);
   bindSyms(dr);
   dr.classList.add('on');$('scrim').classList.add('on');sheetOpened();
   $('dx').onclick=closeAll;$('dedit').onclick=()=>{closeAll();openForm(p.id)};
+  if($('dsell')){$('dsell').onclick=()=>{closeAll();openTrade(p.id,'sell')};$('dbuy').onclick=()=>{closeAll();openTrade(p.id,'buy')}}
   const draw=rng=>{if(S.charts.det)S.charts.det.destroy();if(!p.ok)return;const s=ser(p.symbol);const n={'3M':66,'1Y':255,'3Y':760,'5Y':1300}[rng];
     const c=s.c,i0=Math.max(0,c.length-n);const ma=(k,i)=>i>=k-1?mean(c.slice(i-k+1,i+1)):null;
     S.charts.det=new Chart($('cDet'),{type:'line',data:{labels:s.d.slice(i0).map(d=>fmtDay(d,{day:'numeric',month:'short',year:'2-digit'})),datasets:[
@@ -1136,6 +1139,116 @@ function openForm(id,asWatch){
     if(ex)H.positions[H.positions.indexOf(ex)]=o;else H.positions.push(o);
     H.positions=uniqIds(H.positions);await persist();build();render();closeAll();toast(isW?'Watching '+sym:ex?'Holding updated':'Holding added')};
   f.symbol.focus();
+}
+
+
+/* ---------------- trades: sell / buy more, with realised P/L (average-cost method) */
+const todayISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const isoDay=iso=>dayNum(Date.parse(iso+'T12:00:00Z')/1000);
+function fxOn(c,iso){if(c==='EUR')return 1;const d=isoDay(iso);return d>=S.M.today?fxNow(c):fxAt(c,d)}
+function openTrade(id,kind){
+  const H=S.H,m=$('modal'),h=H.positions.find(x=>(x.id||x.symbol+'@'+x.account)===id),p=S.M.pos.find(x=>x.id===id);if(!h||!p)return;
+  const cc=p.costCcy||'EUR',qc=p.ccy,sell=kind==='sell';
+  const qtyKnown=h.shares>0,qtyNow=qtyKnown?+h.shares:Math.round(p.shares*1000)/1000;
+  m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>${sell?'Sell':'Buy more'} · ${esc(short(p.name))}</h2>
+  <p class="note" style="margin-top:6px">${esc(p.symbol)} · ${esc(p.account)} · now ${p.ok?fmtC(p.px,qc,2):'—'}</p>
+  <form class="form mt" id="tf" autocomplete="off">
+    ${qtyKnown?'':`<label>Quantity you hold now (estimated – please confirm)<input type="number" step="any" name="held" value="${qtyNow}" required></label>`}
+    <div class="row2"><label>Date<input type="date" name="date" value="${todayISO()}" max="${todayISO()}" required></label>
+      <label>Quantity ${sell?'sold':'bought'}<span style="display:flex;gap:6px"><input type="number" step="any" min="0" name="qty" required style="flex:1">${sell?'<button class="chip" type="button" id="tAll">All</button>':''}</span></label></div>
+    <div class="row2"><label>Price per share<span style="display:flex;gap:6px"><input type="number" step="any" min="0" name="price" value="${p.ok&&qc===cc?p.px:''}" required style="flex:1"><select name="ccy" style="width:90px">${['EUR','USD','INR','GBP','CHF','JPY','HKD'].map(c=>`<option ${c===cc?'selected':''}>${c}</option>`).join('')}</select></span></label>
+      <label>Fees (same currency)<input type="number" step="any" min="0" name="fees" value="0"></label></div>
+    ${sell?`<label>Tax withheld € (optional, e.g. Abgeltungsteuer)<input type="number" step="any" min="0" name="tax" placeholder="0"></label>`:''}
+    <label>Note<input type="text" name="note" placeholder="Why, target reached, rebalancing…"></label>
+    <div class="card" id="tPrev" style="padding:12px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="submit">${sell?'Record sale':'Record purchase'}</button><button class="btn ghost" type="button" id="tCancel">Cancel</button></div>
+  </form>`;
+  m.classList.add('on');$('scrim').classList.add('on');sheetOpened();$('mx').onclick=$('tCancel').onclick=closeAll;
+  const f=$('tf');
+  const held=()=>qtyKnown?qtyNow:(+f.held.value||0);
+  // cost per share before the trade
+  const unit=()=>{const sh=held();return {loc:p.costLocal!=null&&sh?p.costLocal/sh:null,eur:p.cost!=null&&sh?p.cost/sh:null}};
+  const calc=()=>{const q=+f.qty.value||0,pr=+f.price.value||0,fe=+f.fees.value||0,c=f.ccy.value,date=f.date.value||todayISO();
+    const fx=fxOn(c,date)||fxNow(c)||1,u=unit();
+    if(sell){const procL=q*pr-fe,procE=procL/fx;
+      const basisL=c===cc&&u.loc!=null?q*u.loc:null,basisE=u.eur!=null?q*u.eur:null;
+      return {q,pr,fe,c,date,fx,procL,procE,basisL,basisE,plL:basisL!=null?procL-basisL:null,plE:basisE!=null?procE-basisE:null,tax:+(f.tax&&f.tax.value)||0}}
+    const costL=q*pr+fe;return {q,pr,fe,c,date,fx,costL,costE:costL/fx}};
+  const prev=()=>{const x=calc(),u=unit();
+    $('tPrev').innerHTML=sell?`<div class="eyebrow">Realised on this sale</div>
+      <div class="dstat" style="margin:8px 0 0"><div><span>Proceeds</span><b>${fmtC(x.procL,x.c,2)}</b></div><div><span>Cost of shares sold</span><b>${x.basisL!=null?fmtC(x.basisL,cc,2):fmtE(x.basisE,2)}</b></div>
+      <div><span>Realised €</span><b class="${cls(x.plE)}">${x.plE==null?'—':fmtSE(x.plE,2)}</b></div>${x.plL!=null&&x.c!=='EUR'?`<div><span>Realised ${x.c}</span><b class="${cls(x.plL)}">${fmtSC(x.plL,x.c,2)}</b></div>`:''}
+      <div><span>Left after sale</span><b>${fmtN(Math.max(0,held()-x.q),3)}</b></div><div><span>Avg cost / share</span><b>${u.loc!=null?fmtC(u.loc,cc,2):fmtE(u.eur,2)}</b></div></div>
+      ${x.q>held()+1e-9?'<p class="note down">You are selling more than you hold.</p>':''}${p.cost==null?'<p class="note" style="color:var(--warn)">No cost recorded for this holding, so the profit can’t be worked out. Add the cost with Edit first.</p>':''}
+      <p class="note">Average-cost method: each share sold carries the average cost of the holding.${x.c!=='EUR'?' Euro amounts use the exchange rate on the sale date.':''}</p>`
+    :`<div class="eyebrow">After this purchase</div><div class="dstat" style="margin:8px 0 0"><div><span>Cost</span><b>${fmtC(x.costL,x.c,2)}</b></div><div><span>In €</span><b>${fmtE(x.costE,2)}</b></div><div><span>New quantity</span><b>${fmtN(held()+x.q,3)}</b></div></div>`};
+  f.oninput=prev;f.onchange=prev;if($('tAll'))$('tAll').onclick=()=>{f.qty.value=held();prev()};prev();
+  f.onsubmit=async e=>{e.preventDefault();const x=calc();if(!(x.q>0)){toast('Enter a quantity');return}
+    if(sell&&x.q>held()+1e-9){toast('That is more than you hold');return}
+    const before=JSON.parse(JSON.stringify(h)),sh=held(),cm={...h};
+    // make cost explicit in both currencies before changing it
+    if(cc!=='EUR'&&p.costLocal!=null)cm.costLocal=p.costLocal;
+    if(p.cost!=null&&!(cc!=='EUR'&&h.costEURAuto))cm.costEUR=p.cost;
+    if(sell){const fr=x.q/sh;
+      if(cm.costLocal!=null)cm.costLocal=Math.round(cm.costLocal*(1-fr)*100)/100;
+      if(cm.costEUR!=null&&!cm.costEURAuto)cm.costEUR=Math.round(cm.costEUR*(1-fr)*100)/100;
+      cm.shares=Math.round((sh-x.q)*1e6)/1e6;cm.realizedEUR=Math.round(((+h.realizedEUR||0)+(x.plE||0))*100)/100;
+      if(cm.shares<=1e-9){cm.shares=0;cm.closed=true;cm.closedDate=x.date}
+      if(cm.costSource==='yahoo-eur'&&cm.costLocal!=null)delete cm.costSource;
+    }else{
+      cm.shares=Math.round((sh+x.q)*1e6)/1e6;
+      if(x.c===cc&&cc!=='EUR'){cm.costLocal=Math.round(((cm.costLocal||0)+x.costL)*100)/100;if(!cm.costEURAuto&&cm.costEUR!=null)cm.costEUR=Math.round((cm.costEUR+x.costE)*100)/100}
+      else{cm.costEUR=Math.round(((cm.costEUR||0)+x.costE)*100)/100;if(cc==='EUR')cm.costLocal=null}
+      if(cm.costSource==='yahoo-eur')delete cm.costSource;cm.avgPrice=null;
+    }
+    delete cm.snapValueEUR;cm.verified=!!h.verified;
+    H.positions[H.positions.indexOf(h)]=cm;
+    (H.transactions=H.transactions||[]).push({id:'t'+Date.now(),type:kind,posId:id,symbol:h.symbol,name:p.name,account:h.account,date:x.date,qty:x.q,price:x.pr,ccy:x.c,fees:x.fe,fx:x.fx,
+      ...(sell?{proceeds:x.procL,proceedsEUR:x.procE,basisEUR:x.basisE,basisLocal:x.basisL,costCcy:cc,realizedEUR:x.plE,realizedLocal:x.plL,taxEUR:x.tax||0}:{costLocal:x.costL,costEUR:x.costE}),
+      note:f.note.value.trim(),before});
+    await persist();build();render();closeAll();toast(sell?(cm.closed?'Sold – position closed':'Sale recorded')+(x.plE!=null?' · '+fmtSE(x.plE,2):''):'Purchase recorded')};
+  f.qty.focus();
+}
+function undoTrade(tid){
+  const H=S.H,i=(H.transactions||[]).findIndex(t=>t.id===tid);if(i<0)return;const t=H.transactions[i];
+  const later=H.transactions.slice(i+1).some(x=>x.posId===t.posId);if(later){toast('Undo the later trades of this holding first');return}
+  if(t.before){const j=H.positions.findIndex(x=>(x.id||x.symbol+'@'+x.account)===t.posId);if(j>=0)H.positions[j]=t.before;else H.positions.push(t.before)}
+  H.transactions.splice(i,1);persist().then(()=>{build();render();toast('Trade undone')});
+}
+function rRealised(){
+  const H=S.H,el=$('pg-realised'),T=(H.transactions||[]).filter(t=>t.type==='sell');
+  const years=[...new Set(T.map(t=>t.date.slice(0,4)))].sort().reverse();const yr=S.rYear&&(S.rYear==='all'||years.includes(S.rYear))?S.rYear:(years[0]||'all');
+  const L=T.filter(t=>yr==='all'||t.date.startsWith(yr)).sort((a,b)=>b.date.localeCompare(a.date));
+  const sum=(a,k)=>a.reduce((s,t)=>s+(+t[k]||0),0);
+  const gains=L.filter(t=>t.realizedEUR>0),losses=L.filter(t=>t.realizedEUR<0);
+  const byAcc={};L.forEach(t=>{const a=byAcc[t.account]||(byAcc[t.account]={n:0,pl:0,proc:0});a.n++;a.pl+=+t.realizedEUR||0;a.proc+=+t.proceedsEUR||0});
+  const pre=H.positions.filter(h=>!h.watch).reduce((s,h)=>s+(+h.realizedEUR||0),0)-sum(T,'realizedEUR');
+  const allT=(H.transactions||[]).sort((a,b)=>b.date.localeCompare(a.date));
+  el.innerHTML=`<div class="card glow"><div class="ch"><div><h2>Realised profit / loss</h2><p>From sales you record with “Sell” · average-cost method · in EUR</p></div>
+      <div class="seg">${[...years,'all'].map(y=>`<button data-y="${y}" class="${y===yr?'on':''}">${y==='all'?'All':y}</button>`).join('')}</div></div>
+    <div class="stat-grid">
+      <div class="stat"><span>Net realised ${yr==='all'?'':yr}</span><b class="num ${cls(sum(L,'realizedEUR'))}">${fmtSE(sum(L,'realizedEUR'),2)}</b><small>${L.length} sale${L.length===1?'':'s'}</small></div>
+      <div class="stat"><span>Gains</span><b class="num up">${fmtSE(sum(gains,'realizedEUR'),2)}</b><small>${gains.length} winning sales</small></div>
+      <div class="stat"><span>Losses</span><b class="num down">${fmtSE(sum(losses,'realizedEUR'),2)}</b><small>${losses.length} losing sales</small></div>
+      <div class="stat"><span>Proceeds · tax withheld</span><b class="num">${fmtE(sum(L,'proceedsEUR'))}</b><small>tax ${fmtE(sum(L,'taxEUR'),2)} · fees in trade currency</small></div>
+    </div>
+    <p class="note">Before you started recording sales, the Yahoo export carried ${fmtSE(pre,2)} of realised P/L; it is included in the Overview total but has no dates, so it isn't split by year here. Figures are for tracking – your broker's tax statement (e.g. FIFO for German depots) is what counts for tax.</p></div>
+  ${Object.keys(byAcc).length?`<div class="card mt"><div class="ch"><div><h2>By account</h2></div></div><div class="mv">${Object.entries(byAcc).sort((a,b)=>b[1].pl-a[1].pl).map(([a,x])=>`<div class="nm">${esc(a)}<small>${x.n} sale${x.n===1?'':'s'}</small></div><div class="r mut" style="font-weight:500">${fmtE(x.proc)}</div><div class="r ${cls(x.pl)}">${fmtSE(x.pl,2)}</div>`).join('')}</div></div>`:''}
+  <div class="card mt"><div class="ch"><div><h2>Trades</h2><p>Sales and purchases you recorded · newest first · Undo restores the holding as it was</p></div></div>
+    ${allT.length?`<div class="tcards">${allT.map(t=>`<div class="hcard" style="cursor:default"><div class="hc-top"><div class="hc-name">${esc(t.name||t.symbol)}<small>${esc(t.date)} · ${esc(t.account)} · ${t.type==='sell'?'Sold':'Bought'} ${fmtN(t.qty,3)} @ ${fmtC(t.price,t.ccy,2)}</small></div>
+      <div class="hc-val num">${t.type==='sell'?`<b class="${cls(t.realizedEUR)}">${t.realizedEUR==null?'—':fmtSE(t.realizedEUR,2)}</b>${t.realizedLocal!=null&&t.ccy!=='EUR'?`<small class="${cls(t.realizedLocal)}">${fmtSC(t.realizedLocal,t.ccy,2)}</small>`:''}`:`<b>${fmtC(t.costLocal,t.ccy,2)}</b>`}</div></div>
+      <div class="hc-foot"><span class="tag ${t.type==='sell'?'t-warn':'t-info'}">${t.type==='sell'?'Sell':'Buy'}</span><span class="mut" style="font-size:12px;flex:1">${esc(t.note||'')}</span><button class="chip" data-undo="${esc(t.id)}">Undo</button></div></div>`).join('')}</div>
+    <div class="tbl-wrap"><table class="h" style="min-width:860px"><thead><tr><th>Date</th><th>Type</th><th>Holding</th><th>Qty</th><th>Price</th><th>Amount</th><th>Realised €</th><th>Realised local</th><th></th></tr></thead><tbody>
+    ${allT.map(t=>`<tr><td style="font-family:var(--sans)">${esc(t.date)}</td><td style="text-align:left"><span class="tag ${t.type==='sell'?'t-warn':'t-info'}">${t.type==='sell'?'Sell':'Buy'}</span></td>
+      <td><span class="n">${esc(t.name||t.symbol)}</span><span class="s">${esc(t.symbol)} · ${esc(t.account)}${t.note?' · '+esc(t.note):''}</span></td>
+      <td>${fmtN(t.qty,3)}</td><td>${fmtC(t.price,t.ccy,2)}</td><td>${t.type==='sell'?fmtC(t.proceeds,t.ccy,2):fmtC(t.costLocal,t.ccy,2)}</td>
+      <td class="${cls(t.realizedEUR)}">${t.type==='sell'?(t.realizedEUR==null?'—':fmtSE(t.realizedEUR,2)):''}</td>
+      <td class="${cls(t.realizedLocal)}">${t.type==='sell'&&t.realizedLocal!=null&&t.ccy!=='EUR'?fmtSC(t.realizedLocal,t.ccy,2):''}</td>
+      <td><button class="chip" data-undo="${esc(t.id)}">Undo</button></td></tr>`).join('')}</tbody></table></div>`
+    :'<p class="mut">No trades recorded yet. Open a holding and tap <b>Sell</b> or <b>Buy more</b>.</p>'}</div>
+  ${S.M.closed.length?`<div class="card mt"><div class="ch"><div><h2>Closed positions</h2><p>Fully sold · kept for the record</p></div></div><div class="mv">${S.M.closed.map(c=>`<div class="nm">${esc(c.name)}<small>${esc(c.symbol)} · ${esc(c.account)} · closed ${esc(c.closedDate||'')}</small></div><div class="r ${cls(c.realized)}">${fmtSE(c.realized,2)}</div><div></div>`).join('')}</div></div>`:''}`;
+  el.querySelectorAll('[data-y]').forEach(b=>b.onclick=()=>{S.rYear=b.dataset.y;rRealised()});
+  el.querySelectorAll('[data-undo]').forEach(b=>b.onclick=()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again';return}undoTrade(b.dataset.undo)});
 }
 
 function emptyState(){
