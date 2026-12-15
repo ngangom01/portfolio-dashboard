@@ -141,6 +141,7 @@ body[data-theme=aurum] .hero .big{background:linear-gradient(180deg,var(--gold2)
 .ring .c b{font-family:var(--num);font-size:28px;font-weight:800;display:block;line-height:1}
 .ring .c span{font-size:10px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
 .health{display:flex;gap:18px;align-items:center}
+.hline{font-size:13px;margin:-4px 0 12px;color:var(--muted);line-height:1.45}.hline b{font-weight:700}
 .health ul{list-style:none;display:grid;gap:7px;font-size:12.5px;flex:1;min-width:0}
 .health li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed var(--line2);padding-bottom:5px}
 
@@ -721,6 +722,16 @@ function benchRet(per){const q=S.P.q[S.bench];if(!q)return null;if(per==='1D')re
   const e=eurAt(S.bench,startDay(per,S.M.today));return e?(q.p/fxNow(q.cur))/e-1:null}
 
 /* ---------------- overview */
+/* one-line reading of the health score, naming the part that costs the most points */
+function healthLine(h,R,M){
+  const top=M.pos.reduce((a,p)=>p.w>(a?a.w:0)?p:a,null);
+  const parts=[['concentration'+(top&&R.top1>.2?` (${short(top.name)} ${fmtPu(R.top1,0)})`:''),35,35*Math.min(1,(R.effN||0)/12)],
+    ['high volatility',25,25*(1-Math.min(1,Math.max(0,(R.annVol||0)-.12)/.38))],
+    ['weak trends',20,20*(M.ok.filter(p=>p.sma200&&p.px>p.sma200).length/(M.ok.length||1))],
+    ['low return for the risk taken',20,20*Math.min(1,Math.max(0,(R.sharpe||0)+.5)/2)]];
+  const drag=parts.map(([l,mx,v])=>[l,(mx-v)/mx]).sort((a,b)=>b[1]-a[1])[0];
+  const [lab,txt,c]=h>=80?['Excellent','well spread, steady and trending up','up']:h>=65?['Good','solid shape','up']:h>=50?['Fair','works, but has a clear weak spot','gold2']:h>=35?['Weak','risk is lopsided, worth a review','down']:['Poor','concentrated or very volatile, review soon','down'];
+  return `<p class="hline"><b style="color:var(--${c})">${lab}</b> · ${txt}${drag&&drag[1]>.35?`; held back mainly by ${esc(drag[0])}`:''}.</p>`}
 function rOverview(){
   const M=S.M,el=$('pg-overview'),R=M.risk;
   const dayE=M.ok.reduce((s,p)=>s+p.dayE,0),prev=M.ok.reduce((s,p)=>s+p.prevValue,0);
@@ -756,6 +767,7 @@ function rOverview(){
     </div>
     <div class="card">
       <div class="ch"><div><h2>Portfolio health</h2><p>Diversification, risk, trend and risk-adjusted return</p></div></div>
+      ${healthLine(health,R,M)}
       <div class="health">
         ${ring(health,'Score')}
         <ul>
