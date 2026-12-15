@@ -1827,11 +1827,12 @@ function briefing(){
   const sEur=v=>{const a=Math.abs(v);return a>=1e6?(Math.round(a/1e4)/100)+' million euros':a>=1e4?Math.round(a/1e3)+' thousand euros':a>=1000?(Math.round(a/100)*100).toLocaleString('en-GB')+' euros':Math.round(a/10)*10+' euros'};
   const sPct=v=>{const a=Math.abs(v*100);return (a>=10?Math.round(a):Math.round(a*10)/10)+' percent'};
   const dir=(v,up='up',down='down')=>v>=0?up:down;
+  const mv2=(v,up,down)=>v==null?null:Math.abs(v)<0.0005?'were flat':`${dir(v,up,down)} ${sPct(v)}`;
   const say=[];
   say.push(`${greet}. Here is your portfolio briefing, with prices as of ${when}.`);
   say.push(`Your net worth is ${sEur(total)}${weekP==null?'':Math.abs(weekP)<0.0005?', roughly unchanged over the past week':`, ${dir(weekE)} ${sEur(weekE)}, or ${sPct(weekP)}, over the past week`}.`);
-  const parts=[];if(eqW.p!=null)parts.push(`stocks and funds ${dir(eqW.e,'gained','lost')} ${sPct(eqW.p)}${bW!=null?`, against ${bW>=0?'':'minus '}${sPct(bW)} for the ${bName}`:''}`);
-  if(crV&&crW.p!=null)parts.push(`crypto ${dir(crW.e,'rose','fell')} ${sPct(crW.p)}`);if(g&&gW.p!=null)parts.push(`gold ${dir(gW.e,'rose','fell')} ${sPct(gW.p)}`);
+  const parts=[];if(eqW.p!=null)parts.push(`stocks and funds ${mv2(eqW.p,'gained','lost')}${bW!=null?`, against ${Math.abs(bW)<0.0005?'flat':(bW>=0?'':'minus ')+sPct(bW)} for the ${bName}`:''}`);
+  if(crV&&crW.p!=null)parts.push(`crypto ${mv2(crW.p,'rose','fell').replace('were flat','was flat')}`);if(g&&gW.p!=null)parts.push(`gold ${mv2(gW.p,'rose','fell').replace('were flat','was flat')}`);
   if(parts.length)say.push(parts.join('; ').replace(/^./,c=>c.toUpperCase())+'.');
   if(dayP!=null&&Math.abs(dayP)>=0.0005)say.push(`Today you are ${dir(dayE)} ${sPct(dayP)}.`);
   if(best[0]&&best[0].pct>0)say.push(`Best this week: ${best[0].name}, up ${sPct(best[0].pct)}${best[1]&&best[1].pct>0?`, then ${best[1].name}, up ${sPct(best[1].pct)}`:''}.`);
