@@ -353,7 +353,7 @@ const blank=v=>v==null||v==='';
 const CCYSYM={EUR:'€',USD:'$',INR:'₹',GBP:'£',JPY:'¥',CHF:'CHF ',HKD:'HK$'};
 const fmtC=(v,c,d=0)=>v==null||!isFinite(v)?'—':c==='EUR'?fmtE(v,d):(v<0?'−':'')+(CCYSYM[c]||c+' ')+new Intl.NumberFormat(c==='INR'?'en-IN':'en-IE',{minimumFractionDigits:d,maximumFractionDigits:d}).format(Math.abs(v));
 const fmtSC=(v,c,d=0)=>v==null||!isFinite(v)?'—':(v>0?'+':'')+fmtC(v,c,d);
-/* Cost model. priceCcy = currency the holding was bought in (INR at Zerodha).
+/* Cost model. priceCcy = currency the holding was bought in (e.g. a foreign-currency broker account).
    costLocal = total cost in that currency (or avg price × quantity).
    costEUR   = what it cost in euros: typed in, or costLocal at the FX rate of the buy date (today's rate if no date).
    costSource 'yahoo-eur' = euro cost from the Yahoo export; the INR cost is then estimated at the export date's rate. */
@@ -399,7 +399,7 @@ function build(){
     }else{p.shares=+h.shares||0;p.value=h.snapValueEUR||0;p.prevValue=p.value;p.dayE=0;p.dayP=0;p.pxE=null;p.noQty=!(h.shares>0)&&!h.snapValueEUR}
     costModel(p,h,snapDay);
     p.pl=p.cost==null?null:p.value-p.cost; p.plP=p.cost?p.pl/p.cost:null; p.realized=+h.realizedEUR||0;
-    // the same in the currency it was bought in (e.g. INR at Zerodha)
+    // the same in the currency it was bought in (e.g. a foreign-currency purchase)
     if(p.ok&&p.costCcy!=='EUR'&&p.costCcy===p.ccy){p.valueLocal=p.shares*p.px;p.prevLocal=p.shares*(p.q.pc||p.px);
       if(p.costLocal!=null){p.plLocal=p.valueLocal-p.costLocal;p.plLocalP=p.costLocal?p.plLocal/p.costLocal:null;
         if(p.pl!=null)p.fxEff=p.pl-p.plLocal/fxNow(p.costCcy)}}
@@ -725,7 +725,7 @@ const keyOf=(p,g)=>g==='account'?(p.account||'Unassigned'):g==='security'?short(
 function groupAgg(g,list=S.M.pos){const m=new Map();for(const p of list){const k=keyOf(p,g);const x=m.get(k)||{key:k,value:0,prev:0,day:0,cost:0,n:0,items:[]};
   x.value+=p.value;x.prev+=p.prevValue;x.day+=p.dayE;x.cost+=p.cost==null?p.value:p.cost;x.n++;x.items.push(p);m.set(k,x)}return [...m.values()].sort((a,b)=>b.value-a.value)}
 
-/* native-currency subtotal when a whole group is in one foreign currency (e.g. Zerodha in INR) */
+/* native-currency subtotal when a whole group is in one foreign currency (e.g. an account held in a foreign currency) */
 function grpLocalVals(g){const c=g.items[0]&&g.items[0].costCcy;if(!c||c==='EUR'||!g.items.every(p=>p.costCcy===c&&p.valueLocal!=null))return null;
   const v=g.items.reduce((s,p)=>s+p.valueLocal,0),pv=g.items.reduce((s,p)=>s+p.prevLocal,0),withC=g.items.filter(p=>p.costLocal!=null);
   const cl=withC.reduce((s,p)=>s+p.costLocal,0),vl=withC.reduce((s,p)=>s+p.valueLocal,0);return {c,v,day:v-pv,dayP:pv?v/pv-1:0,pl:withC.length?vl-cl:null,plP:cl?vl/cl-1:null}}
@@ -1033,7 +1033,7 @@ function openSettings(focusSym){
   <div class="grid g2 mt">
     <div class="card"><h2 style="margin-bottom:10px">Private sync</h2><form class="form" id="syncF">
       <p class="note" style="margin-top:0">Your amounts stay out of the public site. They are kept in a private GitHub repo, like your gold portfolio, and read with an access key stored only in this browser.</p>
-      <div class="row2"><label>GitHub user<input type="text" name="owner" value="${esc(S.sync?.owner||'ngangom01')}"></label><label>Private repo<input type="text" name="repo" value="${esc(S.sync?.repo||'portfolio-data')}"></label></div>
+      <div class="row2"><label>GitHub user<input type="text" name="owner" value="${esc(S.sync?.owner||'')}" placeholder="your GitHub username"></label><label>Private repo<input type="text" name="repo" value="${esc(S.sync?.repo||'')}" placeholder="private repository name"></label></div>
       <div class="row2"><label>File<input type="text" name="path" value="${esc(S.sync?.path||'holdings.json')}"></label><label>Access key<input type="password" name="token" placeholder="${S.sync?.token?'saved – leave empty to keep':'github_pat_…'}" autocomplete="off"></label></div>
       <div style="display:flex;gap:8px"><button class="btn" type="submit">Connect & load</button>${S.sync?'<button class="btn danger" type="button" id="unsync">Disconnect</button>':''}</div></form></div>
     <div class="card"><h2 style="margin-bottom:10px">Display</h2><div class="form">

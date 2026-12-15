@@ -1,26 +1,25 @@
-# Nexus · Portfolio Dashboard
+# Portfolio Dashboard
 
-Personal stock-portfolio dashboard on GitHub Pages: **https://ngangom01.github.io/portfolio-dashboard/**
-Built to merge later with the [Aurum gold dashboard](https://github.com/ngangom01/gold-dashboard) (same theme variables; includes an "Aurum" theme).
+A personal stock-portfolio dashboard that runs on GitHub Pages.
 
-**Pages:** Overview (value, P/L, returns 1D–5Y vs benchmark, movers, contribution, watchlist, accounts) · Holdings (group by account, broker, owner, security across accounts, type, sector, region, currency or signal; filters; sorting) · Signals (heatmap, momentum leaders/laggards, strong/weak week, momentum map, unusual moves) · Risk (volatility, Sharpe, Sortino, beta, drawdown, VaR, tracking error, risk contribution, correlation) · Allocation.
-
-## Accounts
-Airbus ESOP (Commerzbank) · Trade Republic · TR Kinderdepot · Scalable Capital · Degiro · Zerodha (INR). A security held in several accounts (e.g. CSSPX.MI, NVDA, Freshworks) is one row per account; group by "Security (all accounts)" to see the total.
+**Pages:** Overview (value, profit/loss, returns from 1 day to 5 years against a benchmark index, movers, contribution, alerts, accounts) · Holdings (group and filter by account, broker, owner, security, type, sector, region, currency or signal) · Signals (heatmap, momentum leaders and laggards, strong and weak moves, momentum map, unusual moves, watchlist) · Risk (volatility, Sharpe, Sortino, beta, drawdown, value at risk, tracking error, risk contribution, correlation) · Allocation.
 
 ## How it works
-- `scripts/update.py` runs in GitHub Actions about every 15 minutes. It pulls 5 years of daily prices, 5 days of 15-minute prices and EUR exchange rates from Yahoo Finance and writes `data/prices.json` into the deployed site. Nothing is committed, so the repo doesn't grow.
-- Symbols priced: `data/universe.json` (symbols only) plus, once the `DATA_REPO`/`DATA_TOKEN` secrets are set, every symbol in the private holdings file.
-- **Amounts are never in this public repo.** They live in the private repo `portfolio-data` (`holdings.json`), read and saved by the page with a fine-grained key that is stored only in your browser.
-- Holdings without an entered quantity are estimated from their 27 May 2026 snapshot value (shown with ≈) until you enter the real quantity.
+- `scripts/update.py` runs in GitHub Actions about every 15 minutes. It collects daily and intraday prices and exchange rates from Yahoo Finance and writes `data/prices.json` into the deployed site. Nothing is committed, so the repository does not grow.
+- Holdings are **not** stored in this public repository. They live in a separate private repository and are read and saved by the page with a fine-grained access token that is kept only in the browser.
+- Symbols to price come from `data/universe.json` and, if the secrets below are set, from the private holdings file.
+- Holdings bought in a foreign currency keep their cost in that currency, so the dashboard can separate the stock's own return from the currency effect.
 
 ## Adding a holding
-Tap **+** (top right) or ⚙ → "+ Add holding": Yahoo symbol, account (or a new account), type, sector, region, quantity, average buy price and currency, cost €, buy date, realised P/L, notes, and a "checked against broker" tick. ✎ in the ⚙ table opens the same form for any existing row.
+Use **+** (top right) or ⚙ → "+ Add holding": Yahoo symbol, account, type, sector, region, quantity, average buy price and currency, total cost, buy date, realised profit/loss and notes. Tick "Track only" to add a ticker to the watchlist without holding it. ✎ in the ⚙ list edits any existing entry.
 
 ## Setup
-1. Settings → Pages → Build and deployment → Source: **GitHub Actions**. (Actions → "Update prices & deploy" → Run workflow, if it hasn't run.)
-2. Create a fine-grained token (GitHub → Settings → Developer settings → Fine-grained tokens): repository access **portfolio-data only**, permission **Contents: Read and write**.
-3. Open the site → ⚙ → Private sync → paste the token → Connect & load. Do this once per device (iPhone, Mac…).
-4. Optional, so new symbols get prices automatically: this repo → Settings → Secrets and variables → Actions → add `DATA_REPO` = `ngangom01/portfolio-data` and `DATA_TOKEN` = a token with **Contents: Read** on portfolio-data.
+1. Settings → Pages → Build and deployment → Source: **GitHub Actions**, then run the "Update prices & deploy" workflow once.
+2. Create a private repository with a `holdings.json` file.
+3. Create a fine-grained token with access to that private repository only, permission **Contents: Read and write**.
+4. On the site: ⚙ → Private sync → enter the owner, repository and token → Connect & load. Repeat once per device.
+5. Optional: add the Actions secrets `DATA_REPO` (owner/repository of the private repo) and `DATA_TOKEN` (token with **Contents: Read**), so new symbols are priced automatically.
 
-GitHub pauses scheduled workflows after 60 days without repo activity; re-enable it in the Actions tab if that happens.
+GitHub pauses scheduled workflows after 60 days without repository activity; re-enable the workflow in the Actions tab if that happens.
+
+Prices can be delayed. Signals are rule-based screens for monitoring, not investment advice.
