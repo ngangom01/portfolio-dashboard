@@ -286,8 +286,8 @@ table.h tr.tot td{font-weight:800;border-top:1px solid var(--line);background:va
 .nwleg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .nwleg>div{border:1px solid var(--line2);border-radius:12px;padding:9px 12px;cursor:pointer}
 .nwleg>div:hover{border-color:rgba(var(--acc-rgb),.5)}
-.nwleg span{display:flex;align-items:center;gap:6px;font:500 10px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
-.nwleg span i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.nwleg>div>span{display:flex;align-items:center;gap:6px;font:500 10px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.nwleg>div>span i{width:8px;height:8px;border-radius:2px;display:inline-block}
 .nwleg b{display:block;font-size:18px;font-weight:700;margin-top:3px}
 .nwleg small{display:block;font-size:11.5px;color:var(--muted)}
 footer{margin-top:40px;color:var(--faint);font-size:11.5px;line-height:1.6}
@@ -295,9 +295,9 @@ footer{margin-top:40px;color:var(--faint);font-size:11.5px;line-height:1.6}
 @media (max-width:1050px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.ret-strip{grid-template-columns:repeat(4,minmax(0,1fr))}.g-hero,.g-main,.g3{grid-template-columns:minmax(0,1fr)}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){
   .tabs{display:none}
-  .bnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:45;padding:6px 6px max(8px,env(safe-area-inset-bottom));
+  .bnav{display:grid;grid-template-columns:repeat(6,1fr);position:fixed;left:0;right:0;bottom:0;z-index:45;padding:6px 6px max(8px,env(safe-area-inset-bottom));
     background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line)}
-  .bnav button{background:none;border:0;color:var(--muted);display:grid;justify-items:center;gap:3px;padding:6px 0;font:600 10.5px var(--sans);letter-spacing:.02em;cursor:pointer;min-height:48px}
+  .bnav button{background:none;border:0;color:var(--muted);display:grid;justify-items:center;gap:3px;padding:6px 0;font:600 10px var(--sans);letter-spacing:.02em;cursor:pointer;min-height:48px}
   .bnav svg{width:23px;height:23px}
   .bnav button.on{color:var(--gold)}
   .bnav button.on svg{filter:drop-shadow(0 0 6px rgba(var(--acc-rgb),.5))}
@@ -314,7 +314,7 @@ footer{margin-top:40px;color:var(--faint);font-size:11.5px;line-height:1.6}
 .morelist button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--soft);border:1px solid var(--line2);border-radius:14px;padding:14px;color:var(--text);font:600 15px var(--sans);cursor:pointer}
 .morelist button small{display:block;font:400 12px var(--sans);color:var(--muted);margin-top:2px}
 .morelist button.on{border-color:rgba(var(--acc-rgb),.6)}
-@media (max-width:640px){.seg button{padding:6px 8px}.wrap{padding-left:12px;padding-right:12px}.g2{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:640px){.nwleg{grid-template-columns:repeat(2,minmax(0,1fr))!important}.seg button{padding:6px 8px}.wrap{padding-left:12px;padding-right:12px}.g2{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ret-strip{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.ret{padding:7px}.ret b{font-size:14px}.health{flex-direction:column}
   .bar-row{grid-template-columns:100px minmax(0,1fr) 92px}.card{padding:14px}.treemap{height:340px}.dstat{grid-template-columns:repeat(2,minmax(0,1fr))}.row2{grid-template-columns:1fr}}
 </style>
@@ -339,7 +339,7 @@ footer{margin-top:40px;color:var(--faint);font-size:11.5px;line-height:1.6}
 
 <nav class="tabs" id="tabs" aria-label="Pages">
   <button data-p="overview" class="on">Overview</button><span class="tsep"></span>
-  <button data-p="holdings">Holdings</button><button data-p="crypto">Crypto</button><button data-p="cash">Cash</button><span class="tsep"></span>
+  <button data-p="holdings">Holdings</button><button data-p="crypto">Crypto</button><button data-p="gold">My Gold</button><button data-p="cash">Cash</button><span class="tsep"></span>
   <button data-p="signals">Signals</button><button data-p="risk">Risk</button><button data-p="allocation">Allocation</button><button data-p="realised">Realised</button>
 </nav>
 <div class="pagehead" id="pagehead"></div>
@@ -354,7 +354,7 @@ footer{margin-top:40px;color:var(--faint);font-size:11.5px;line-height:1.6}
 </footer>
 </div>
 
-<nav class="bnav" id="bnav" aria-label="Pages"><button data-b="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Overview</span></button><button data-b="holdings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Holdings</span></button><button data-b="crypto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M10 8h3.2a2 2 0 0 1 0 4H10zm0 4h3.8a2 2 0 0 1 0 4H10zM11 6.5V8m0 8v1.5m2-11V8m0 8v1.5"/></svg><span>Crypto</span></button><button data-b="cash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/></svg><span>Cash</span></button><button data-b="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></button></nav>
+<nav class="bnav" id="bnav" aria-label="Pages"><button data-b="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Overview</span></button><button data-b="holdings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Holdings</span></button><button data-b="crypto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M10 8h3.2a2 2 0 0 1 0 4H10zm0 4h3.8a2 2 0 0 1 0 4H10zM11 6.5V8m0 8v1.5m2-11V8m0 8v1.5"/></svg><span>Crypto</span></button><button data-b="gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="14" width="8" height="6" rx="1"/><rect x="13" y="14" width="8" height="6" rx="1"/><rect x="8" y="7" width="8" height="6" rx="1"/></svg><span>Gold</span></button><button data-b="cash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/></svg><span>Cash</span></button><button data-b="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></button></nav>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" aria-label="Holding details"></aside>
 <div class="modal" id="modal" role="dialog" aria-label="Holdings and settings"></div>
@@ -539,7 +539,8 @@ function build(){
   // position return matrix (1Y) for risk
   const N=Math.min(261,days.length-1),T0=days.length-N;
   const R=ok.map((p,i)=>{const a=[];for(let t=T0;t<days.length;t++){const x0=px[i][t-1],x1=px[i][t];a.push(x0&&x1?x1/x0-1:0)}return a});
-  S.M={today,snapDay,pos,watch,closed,realizedAll,ok,cash,cashAcc,invested,total:invested+cash,days,valSeries,ret,bser,R,T0};
+  const gold=goldModel();
+  S.M={today,snapDay,pos,watch,closed,realizedAll,ok,cash,cashAcc,gold,invested,total:invested+cash+(gold?gold.eur:0),days,valSeries,ret,bser,R,T0};
   S.M.risk=risk();
 }
 
@@ -667,8 +668,8 @@ function render(){
   document.querySelectorAll('#bnav button').forEach(b=>b.classList.toggle('on',b.dataset.b===S.page||(b.dataset.b==='more'&&MORE.includes(S.page))));
   $('pagehead').innerHTML=MORE.includes(S.page)?`<h2>${esc(PAGE_NAMES[S.page])}</h2><button class="chip" id="phMore">More pages</button>`:'';if($('phMore'))$('phMore').onclick=openMore;
   const app=$('app');
-  app.innerHTML=['overview','holdings','crypto','cash','signals','risk','allocation','realised'].map(p=>`<section class="page ${p===S.page?'on':''}" id="pg-${p}"></section>`).join('');
-  ({overview:rOverview,holdings:rHoldings,signals:rSignals,risk:rRisk,allocation:rAllocation,realised:rRealised,cash:rCash,crypto:rCrypto})[S.page]();
+  app.innerHTML=['overview','holdings','crypto','gold','cash','signals','risk','allocation','realised'].map(p=>`<section class="page ${p===S.page?'on':''}" id="pg-${p}"></section>`).join('');
+  ({overview:rOverview,holdings:rHoldings,signals:rSignals,risk:rRisk,allocation:rAllocation,realised:rRealised,cash:rCash,crypto:rCrypto,gold:rGold})[S.page]();
   const ts=new Date(S.P.ts*1000),age=(Date.now()/1000-S.P.ts)/60;
   $('liveTxt').textContent=(S.P.sim?'Preview data · ':'')+'Updated '+ts.toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'});
   $('liveDot').classList.toggle('stale',age>60||!!S.P.sim);
@@ -700,16 +701,16 @@ function rOverview(){
   el.innerHTML=`
   <div class="grid g-hero">
     <div class="card glow hero">
-      ${M.cash?`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div class="eyebrow">${S.heroView==='inv'?'Investments · stocks, funds, crypto':'Net worth · investments + cash'}</div>
+      ${M.cash||(M.gold&&M.gold.eur)?`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div class="eyebrow">${S.heroView==='inv'?'Investments · stocks, funds, crypto':'Net worth · investments, gold, cash'}</div>
         <div class="seg" id="heroSeg"><button data-hv="net" class="${S.heroView!=='inv'?'on':''}">Net worth</button><button data-hv="inv" class="${S.heroView==='inv'?'on':''}">Investments</button></div></div>`
         :'<div class="eyebrow">Total portfolio value</div>'}
-      <div class="big num">${fmtE(M.cash&&S.heroView==='inv'?M.invested:M.total)}</div>
+      <div class="big num">${fmtE(S.heroView==='inv'&&(M.cash||(M.gold&&M.gold.eur))?M.invested:M.total)}</div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span class="chg num ${cls(dayE)}">${dayE>=0?'▲':'▼'} ${fmtSE(dayE)} · ${fmtP(prev?dayE/prev:0,2)}</span><span class="mut" style="font-size:12px">today · ${ups} up · ${downs} down</span>
       </div>
       ${(()=>{const cr=M.pos.filter(p=>p.type==='Crypto'),crV=cr.reduce((s,p)=>s+p.value,0),crD=cr.reduce((s,p)=>s+p.dayE,0),crP=cr.reduce((s,p)=>s+p.prevValue,0),
-          eqV=M.invested-crV,eqD=dayE-crD,eqP=prev-crP,base=S.heroView==='inv'||!M.cash?M.invested:M.total;
-          const parts=[['Stocks & funds','var(--gold)',eqV,`${fmtP(eqP?eqD/eqP:0,2)} today`,'holdings',eqD],...(crV?[['Crypto','var(--s2)',crV,`${fmtP(crP?crD/crP:0,2)} 24h`,'crypto',crD]]:[]),...(M.cash&&S.heroView!=='inv'?[['Cash','var(--violet)',M.cash,`${M.cashAcc.filter(c=>c.eur!=null).length} accounts`,'cash',null]]:[])];
+          eqV=M.invested-crV,eqD=dayE-crD,eqP=prev-crP,base=S.heroView==='inv'||(!M.cash&&!(M.gold&&M.gold.eur))?M.invested:M.total;
+          const parts=[['Stocks & funds','var(--gold)',eqV,`${fmtP(eqP?eqD/eqP:0,2)} today`,'holdings',eqD],...(crV?[['Crypto','var(--s2)',crV,`${fmtP(crP?crD/crP:0,2)} 24h`,'crypto',crD]]:[]),...(M.gold&&M.gold.eur&&S.heroView!=='inv'?[['Gold','#d4af37',M.gold.eur,`${fmtP(M.gold.eur-M.gold.dayEUR?M.gold.dayEUR/(M.gold.eur-M.gold.dayEUR):0,2)} today`,'gold',M.gold.dayEUR]]:[]),...(M.cash&&S.heroView!=='inv'?[['Cash','var(--violet)',M.cash,`${M.cashAcc.filter(c=>c.eur!=null).length} accounts`,'cash',null]]:[])];
           if(parts.length<2)return '';
           return `<div class="nwsplit"><div class="nwbar">${parts.map(x=>`<i style="width:${fmtN(x[2]/base*100,2)}%;background:${x[1]}"></i>`).join('')}</div>
           <div class="nwleg num" style="grid-template-columns:repeat(${parts.length},minmax(0,1fr))">${parts.map(x=>`<div data-go="${x[4]}"><span><i style="background:${x[1]}"></i>${x[0]}</span><b>${kfmt(x[2])}</b><small>${fmtPu(x[2]/base)} · <span style="color:${x[5]==null?'inherit':x[5]>0?'var(--up)':x[5]<0?'var(--down)':'inherit'}">${x[3]}</span></small></div>`).join('')}</div></div>`})()}
@@ -818,7 +819,7 @@ function perfChart(){
     scales:{x:{grid:{display:false},ticks:{maxTicksLimit:7,maxRotation:0}},y:{position:'right',grid:{color:css('--line2')},ticks:{callback:v=>up?kfmt(v):fmtN(v,0)+'%'}}}}});
 }
 function bindSyms(root){root.querySelectorAll('[data-id]').forEach(e=>e.addEventListener('click',()=>openDetail(e.dataset.id)))}
-const PAGE_NAMES={overview:'Overview',holdings:'Holdings',crypto:'Crypto',cash:'Cash',signals:'Signals',risk:'Risk',allocation:'Allocation',realised:'Realised'};
+const PAGE_NAMES={overview:'Overview',holdings:'Holdings',crypto:'Crypto',gold:'Gold',cash:'Cash',signals:'Signals',risk:'Risk',allocation:'Allocation',realised:'Realised'};
 function go(p){if(!PAGE_NAMES[p])p='overview';S.page=p;save('page',p);if(document.body.classList.contains('sheet-open'))closeAll();render();window.scrollTo({top:0,behavior:'smooth'})}
 function openMore(){const m=$('modal');const it=[['signals','Signals','Heatmap, leaders and laggards, unusual moves, watchlist'],['risk','Risk','Volatility, drawdown, beta, correlation'],
   ['allocation','Allocation','Net worth mix, accounts, sectors, regions, currencies'],['realised','Realised','Sales and realised profit by year']];
@@ -1048,9 +1049,9 @@ function rRisk(){
 }
 
 /* net worth split by asset class and by currency, cash included */
-function netMix(){const M=S.M;if(!M.cash)return '';
-  const cls_={};M.pos.forEach(p=>{const k=p.type==='Stock'?'Stocks':p.type==='ETF'?'ETFs':p.type==='ETC'?'Commodities (ETC)':p.type||'Other';cls_[k]=(cls_[k]||0)+p.value});cls_['Cash']=M.cash;
-  const cur={};M.pos.forEach(p=>{const c=p.ccy&&p.ccy!=='—'?p.ccy:'EUR';cur[c]=(cur[c]||0)+p.value});M.cashAcc.forEach(c=>{if(c.eur)cur[c.ccy]=(cur[c.ccy]||0)+c.eur});
+function netMix(){const M=S.M;if(!M.cash&&!(M.gold&&M.gold.eur))return '';
+  const cls_={};M.pos.forEach(p=>{const k=p.type==='Stock'?'Stocks':p.type==='ETF'?'ETFs':p.type==='ETC'?'Commodities (ETC)':p.type||'Other';cls_[k]=(cls_[k]||0)+p.value});cls_['Cash']=M.cash;if(M.gold&&M.gold.eur)cls_['Physical gold']=M.gold.eur;
+  const cur={};M.pos.forEach(p=>{const c=p.ccy&&p.ccy!=='—'?p.ccy:'EUR';cur[c]=(cur[c]||0)+p.value});M.cashAcc.forEach(c=>{if(c.eur)cur[c.ccy]=(cur[c.ccy]||0)+c.eur});if(M.gold)M.gold.items.forEach(x=>{cur[x.ccy]=(cur[x.ccy]||0)+x.eur});
   const card=(t,sub,o)=>{const e=Object.entries(o).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]),tot=e.reduce((s,x)=>s+x[1],0),mx=e[0]?e[0][1]:1;
     return `<div class="card"><div class="ch"><div><h2>${t}</h2><p>${sub}</p></div></div><div class="bars">${e.map(([k,v],i)=>{const c=i<7?`var(--s${i+1})`:'var(--faint)';
       return `<div class="bar-row"><div class="lb"><i class="sw" style="background:${c}"></i>${esc(k)}</div><div class="track"><div class="fill" style="left:0;width:${v/mx*100}%;background:${c}"></div></div><div class="v">${fmtPu(v/tot)}<small>${kfmt(v)}</small></div></div>`}).join('')}</div></div>`};
@@ -1593,6 +1594,159 @@ function rCrypto(){
         scales:{x:{grid:{display:false},ticks:{maxTicksLimit:6,maxRotation:0}},y:{position:'right',grid:{color:css('--line2')},ticks:{callback:v=>kfmt(v)}}}}})}
 }
 
+
+/* ====================================================================== My Gold (shared with the gold dashboard on the same site)
+   Holdings live in the private repo of the gold dashboard (portfolio.json: {items:[{id,updated,name,type,country,weight,unit,qty,carat,date,price,pccy,note}]}).
+   Both dashboards merge by id and newest 'updated' and save with GitHub's sha check, so edits from either side are kept.
+   Prices: the gold dashboard's own data files (same site). Valuation mirrors the gold dashboard: fine grams × spot × local premium,
+   India incl. the import duty in force; market or dealer buy-back. */
+const OZ=31.1034768,SAN=2.915953;
+const GCOUNTRY={IN:{name:'India',ccy:'INR',mk:'BOM'},DE:{name:'Germany',ccy:'EUR',mk:'FRA'}};
+const GTYPES={bar:'Bar',coin:'Coin',jewellery:'Jewellery'};
+const GDEF={BOM:{localPrem:0,duty:15,sellDisc:2},FRA:{localPrem:0,sellDisc:1.5,duty:0}};
+const GOLD_BASE=(location.pathname.includes('/portfolio-dashboard')?'/gold-dashboard/':'gold-dashboard/');
+const G={items:[],sha:null,src:null,err:'',latest:null,hist:null,mode:load('goldMode','market'),busy:false};
+function aurum(k,d){try{const v=localStorage.getItem('aurum.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}}
+function aurumSave(k,v){try{localStorage.setItem('aurum.'+k,JSON.stringify(v))}catch(e){}}
+function goldCfg(){const c=aurum('cfg',{})||{};return {BOM:{...GDEF.BOM,...(c.BOM||{})},FRA:{...GDEF.FRA,...(c.FRA||{})}}}
+function goldConn(){return load('goldSync',null)||aurum('sync',null)}
+function inDuty(ts,cfg){if(ts>=Date.UTC(2026,4,12,18,30)/1000)return cfg.BOM.duty;if(ts>=Date.UTC(2024,6,23,18,30)/1000)return 6;if(ts>=Date.UTC(2022,5,30,18,30)/1000)return 15;return 10.75}
+const gGrams=it=>(+it.weight||0)*(it.unit==='san'?SAN:1)*(+it.qty||1);
+const gFine=it=>gGrams(it)*(+it.carat||24)/24;
+/* value in the country's currency at a price point {t,xau(USD/oz),eurusd,usdinr} */
+function gVal(it,pt,mode,cfg){const c=GCOUNTRY[it.country];if(!c||!pt)return null;const m=cfg[c.mk];let f=1+(m.localPrem||0)/100;if(it.country==='IN')f*=1+inDuty(pt.t,cfg)/100;if(mode==='buyback')f*=1-(m.sellDisc||0)/100;
+  return gFine(it)*pt.xau/OZ*(c.ccy==='INR'?pt.usdinr:1/pt.eurusd)*f}
+function gToEUR(v,ccy,pt){return ccy==='EUR'?v:v/(pt.usdinr*pt.eurusd)}   // INR → USD → EUR
+function gConv(v,from,to,pt){if(from===to)return v;const usd=from==='USD'?v:from==='EUR'?v*pt.eurusd:v/pt.usdinr;return to==='USD'?usd:to==='EUR'?usd/pt.eurusd:usd*pt.usdinr}
+const gLive=()=>G.latest?{t:G.latest.ts,xau:G.latest.xau,eurusd:G.latest.eurusd,usdinr:G.latest.usdinr}:null;
+async function goldGH(path,opt={}){const c=goldConn();const r=await fetch('https://api.github.com/repos/'+c.owner+'/'+c.repo+path,{cache:'no-store',...opt,
+  headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+c.token,...(opt.headers||{})}});return r}
+function gMerge(a,b){const m=new Map();for(const it of [...a,...b]){const o=m.get(it.id);if(!o||(it.updated||0)>(o.updated||0))m.set(it.id,it)}return [...m.values()]}
+async function goldPull(){const r=await goldGH('/contents/portfolio.json?t='+Date.now());if(r.status===404)return {items:[],sha:null};
+  if(!r.ok)throw new Error(r.status===401?'access key rejected':r.status===403||r.status===404?'no access to the gold repo':'GitHub '+r.status);
+  const j=await r.json();let items=[];try{items=JSON.parse(b64d(j.content)).items||[]}catch(e){}return {items,sha:j.sha}}
+async function goldLoad(){
+  try{const [a,b]=await Promise.all([fetch(GOLD_BASE+'data/latest.json?t='+Date.now(),{cache:'no-store'}),fetch(GOLD_BASE+'data/history.json?t='+Date.now(),{cache:'no-store'})]);
+    if(a.ok)G.latest=await a.json();if(b.ok)G.hist=await b.json()}catch(e){G.err='gold prices not reachable'}
+  const local=aurum('portfolio',null);
+  if(goldConn()&&goldConn().token){try{const r=await goldPull();G.items=gMerge(r.items,local||[]);G.sha=r.sha;G.src='repo';aurumSave('portfolio',G.items)}
+    catch(e){G.err=e.message;if(local){G.items=local;G.src='device'}}}
+  else if(local&&local.length){G.items=local;G.src='device'}
+}
+/* save: pull, merge (newest wins per item), push with sha; retry if the other dashboard wrote first */
+async function goldSave(){
+  aurumSave('portfolio',G.items);
+  if(!(goldConn()&&goldConn().token)){toast('Saved on this device – connect the gold repo to sync');return}
+  G.busy=true;
+  try{for(let i=0;i<3;i++){const r=await goldPull();const merged=gMerge(r.items,G.items);G.items=merged;aurumSave('portfolio',merged);
+      if(JSON.stringify(merged)===JSON.stringify(r.items)){G.sha=r.sha;break}
+      const body={message:'Update portfolio '+new Date().toISOString()+' (portfolio dashboard)',content:b64e(JSON.stringify({app:'aurum',version:2,updated:new Date().toISOString(),items:merged},null,1))};if(r.sha)body.sha=r.sha;
+      const w=await goldGH('/contents/portfolio.json',{method:'PUT',body:JSON.stringify(body),headers:{'Content-Type':'application/json'}});
+      if(w.ok){G.sha=(await w.json()).content.sha;toast('Saved – the gold dashboard shows it too');break}
+      if(w.status===409||w.status===422)continue;throw new Error(w.status===403||w.status===404?'the key can read but not write the gold repo':'GitHub '+w.status)}}
+  catch(e){toast('Gold not synced: '+e.message)}
+  G.busy=false;
+}
+function goldModel(){const pt=gLive();const items=G.items.filter(i=>!i.deleted&&i.type!=='etf'&&GCOUNTRY[i.country]&&+i.weight>0);if(!pt||!items.length)return items.length?{items:[],eur:0,pending:true}:null;
+  const cfg=goldCfg(),mode='market',prevPt=G.latest.xauPrevClose?{...pt,xau:G.latest.xauPrevClose}:pt;
+  const L=items.map(it=>{const c=GCOUNTRY[it.country].ccy,v=gVal(it,pt,mode,cfg),vb=gVal(it,pt,'buyback',cfg),vp=gVal(it,prevPt,mode,cfg),cost=it.price>0?gConv(+it.price,it.pccy||c,c,pt):null;
+    return {...it,ccy:c,grams:gGrams(it),fine:gFine(it),val:v,valBB:vb,day:v-vp,cost,pl:cost!=null?v-cost:null,eur:gToEUR(v,c,pt),eurBB:gToEUR(vb,c,pt),dayEUR:gToEUR(v-vp,c,pt),costEUR:cost!=null?gToEUR(cost,c,pt):null}});
+  const sum=k=>L.reduce((s,x)=>s+(x[k]||0),0);
+  return {items:L,eur:sum('eur'),eurBB:sum('eurBB'),dayEUR:sum('dayEUR'),costEUR:L.filter(x=>x.cost!=null).reduce((s,x)=>s+x.costEUR,0),plEUR:L.filter(x=>x.cost!=null).reduce((s,x)=>s+gToEUR(x.pl,x.ccy,pt),0),
+    fine:sum('fine'),grams:sum('grams'),pt,cfg}}
+function gPts(){const R_=G.hist&&G.hist.ranges;if(!R_)return [];let pts=[];for(const k of ['10Y','5Y','1Y','1M','1W','1D']){const r=R_[k];if(!r||!r.t||!r.t.length)continue;const t0=r.t[0];pts=pts.filter(p=>p.t<t0);
+  for(let i=0;i<r.t.length;i++)pts.push({t:r.t[i],xau:r.xau[i],eurusd:r.eurusd[i],usdinr:r.usdinr[i]})}return pts}
+function rGold(){
+  const el=$('pg-gold'),M=S.M,g=M.gold,conn=goldConn();S.gPer=S.gPer||'1Y';
+  const connBox=`<div class="card mt"><div class="ch"><div><h2>Connection</h2><p>${G.src==='repo'?'Synced with your gold dashboard’s private repo':G.src==='device'?'Showing the copy saved in this browser':'Not connected'}${G.err?' · <span class="down">'+esc(G.err)+'</span>':''}</p></div><button class="btn ghost" id="gConn">${conn?'Change':'Connect'}</button></div>
+    <p class="note" style="margin-top:0">On devices where the gold dashboard is connected, this page uses the same connection automatically. Elsewhere, connect with an access key that can read and write the gold repo.</p></div>`;
+  if(!g||!g.items.length){el.innerHTML=`<div class="card empty"><h2>My Gold</h2><p>${g&&g.pending?'Gold prices are loading…':conn?'No physical gold found in your gold dashboard yet.':'Connect your gold dashboard’s private repo to bring in your bars, coins and jewellery.'}</p>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="gAdd0">+ Add gold</button><a class="btn ghost" style="text-decoration:none" href="${GOLD_BASE}" target="_blank" rel="noopener">Open gold dashboard ↗</a></div></div>${connBox}`;
+    if($('gAdd0'))$('gAdd0').onclick=()=>openGoldForm(null);$('gConn').onclick=openGoldConn;return}
+  const bb=G.mode==='buyback',pt=g.pt,tot=bb?g.eurBB:g.eur,L=g.items;
+  const gpE=pt.xau/OZ/pt.eurusd,gpI=pt.xau/OZ*pt.usdinr*(1+inDuty(pt.t,g.cfg)/100);
+  const byC={};L.forEach(x=>{const c=byC[x.country]||(byC[x.country]={ccy:x.ccy,val:0,cost:0,costN:0,n:0,fine:0,day:0});c.val+=bb?x.valBB:x.val;c.fine+=x.fine;c.n++;c.day+=x.day;if(x.cost!=null){c.cost+=x.cost;c.costN++}});
+  const plE=g.plEUR,costE=g.costEUR;
+  const card=x=>{const v=bb?x.valBB:x.val,pl=x.cost!=null?v-x.cost:null;return `<div class="hcard" data-gid="${esc(x.id)}"><div class="hc-top"><div style="display:flex;gap:10px;align-items:center;min-width:0">
+      <span class="coin" style="background:linear-gradient(135deg,#f3dc8a,#c9a227);color:#3a2a00">${x.type==='coin'?'COIN':x.type==='bar'?'BAR':'JWL'}</span>
+      <div class="hc-name">${esc(x.name||GTYPES[x.type]||'Gold')}<small>${GTYPES[x.type]||''} · ${GCOUNTRY[x.country].name} · ${+x.carat||24}K${x.qty>1?' · ×'+x.qty:''}</small></div></div>
+      <div class="hc-val num"><b>${fmtC(v,x.ccy)}</b>${x.ccy!=='EUR'?`<small class="mut">${fmtE(gToEUR(v,x.ccy,pt))}</small>`:''}<small class="${cls(x.day)}">${fmtSC(x.day,x.ccy)} today</small></div></div>
+    <div class="hc-grid num"><div><span>Weight</span><b>${x.unit==='san'?fmtN(+x.weight*(+x.qty||1),2)+' San':fmtN(x.grams,2)+' g'}</b></div><div><span>Fine gold</span><b>${fmtN(x.fine,2)} g</b></div>
+      <div><span>Paid</span><b>${x.cost!=null?fmtC(x.cost,x.ccy):'—'}</b></div><div><span>P/L</span><b class="${cls(pl)}">${pl!=null?fmtP(x.cost?pl/x.cost:0,0):'—'}</b></div></div>
+    <div class="hc-loc">${x.date?'Bought '+esc(x.date):''}${pl!=null?` · <b class="${cls(pl)}">${fmtSC(pl,x.ccy)}</b>`:''}${x.note?' · '+esc(x.note):''}</div></div>`};
+  el.innerHTML=`<div class="grid g-hero"><div class="card glow hero">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div class="eyebrow">My Gold · ${bb?'dealer buy-back':'market'} value</div>
+        <div class="seg" id="gMode"><button data-gm="market" class="${!bb?'on':''}">Market</button><button data-gm="buyback" class="${bb?'on':''}">Buy-back</button></div></div>
+      <div class="big num">${fmtE(tot)}</div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="chg num ${cls(g.dayEUR)}">${g.dayEUR>=0?'▲':'▼'} ${fmtSE(g.dayEUR)} · ${fmtP(g.eur-g.dayEUR?g.dayEUR/(g.eur-g.dayEUR):0,2)}</span><span class="mut" style="font-size:12px">today · ${L.length} items</span></div>
+      <div class="kpis">
+        <div class="kpi"><span>Fine gold</span><b>${fmtN(g.fine,1)} g</b><small class="mut">${fmtN(g.fine/SAN,2)} San · ${fmtN(g.fine/OZ,2)} oz</small></div>
+        <div class="kpi"><span>Profit / loss</span><b class="${cls(plE)}">${fmtSE(plE)}</b><small class="${cls(plE)}">${fmtP(costE?plE/costE:0,1)} on ${fmtE(costE)}</small></div>
+        <div class="kpi"><span>Gold today</span><b>${fmtE(gpE,2)}/g</b><small class="mut">India ${fmtC(gpI,'INR')}/g incl. duty</small></div>
+        <div class="kpi"><span>Share of net worth</span><b>${fmtPu(M.total?g.eur/M.total:0)}</b><small class="mut">at market value</small></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn" id="gAdd">+ Add gold</button><a class="btn ghost" style="text-decoration:none" href="${GOLD_BASE}" target="_blank" rel="noopener">Gold dashboard ↗</a></div></div>
+    <div class="card"><div class="ch"><div><h2>By country</h2><p>Valued like the gold dashboard: local price${bb?' minus dealer buy-back discount':''}; India incl. import duty</p></div></div>
+      ${Object.entries(byC).map(([k,c])=>`<div class="hgrp" style="margin-top:10px"><div><b>${GCOUNTRY[k].name}</b> <span class="mut">· ${c.n}</span><small>${fmtN(c.fine,1)} g fine${c.costN?` · paid ${fmtC(c.cost,c.ccy)}`:''}</small></div>
+        <div class="num" style="text-align:right"><b>${fmtC(c.val,c.ccy)}</b>${c.ccy!=='EUR'?`<small class="mut">${fmtE(gToEUR(c.val,c.ccy,pt))}</small>`:''}${c.costN?`<small class="${cls(c.val-c.cost)}">${fmtSC(c.val-c.cost,c.ccy)} · ${fmtP(c.cost?(c.val-c.cost)/c.cost:0,0)}</small>`:''}</div></div>`).join('')}
+      <p class="note">Spot ${fmtN(pt.xau,0)} US$/oz · updated ${new Date(pt.t*1000).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'})}. Gold ETFs/ETCs stay under Holdings, so nothing is counted twice.</p></div></div>
+  <div class="card mt"><div class="ch"><div><h2>Value over time</h2><p>Your gold at past prices, from each purchase date · €</p></div><div class="seg">${['1M','1Y','5Y','10Y'].map(k=>`<button data-gp="${k}" class="${S.gPer===k?'on':''}">${k}</button>`).join('')}</div></div>
+    <div class="chart"><canvas id="cGold"></canvas></div></div>
+  <div class="card mt"><div class="ch"><div><h2>Items</h2><p>Tap an item to edit it – changes show in the gold dashboard too</p></div></div>
+    <div class="grid g3" style="gap:0 10px">${[...L].sort((a,b)=>(bb?b.eurBB:b.eur)-(bb?a.eurBB:a.eur)).map(card).join('')}</div></div>${connBox}`;
+  el.querySelectorAll('[data-gm]').forEach(b=>b.onclick=()=>{G.mode=b.dataset.gm;save('goldMode',G.mode);rGold()});
+  el.querySelectorAll('[data-gp]').forEach(b=>b.onclick=()=>{S.gPer=b.dataset.gp;rGold()});
+  el.querySelectorAll('[data-gid]').forEach(b=>b.onclick=()=>openGoldForm(b.dataset.gid));
+  $('gAdd').onclick=()=>openGoldForm(null);$('gConn').onclick=openGoldConn;
+  const pts=gPts();if(pts.length){const now=Date.now()/1000,from=now-{'1M':31,'1Y':366,'5Y':1827,'10Y':3653}[S.gPer]*DAY,P=pts.filter(p=>p.t>=from);
+    const live=gLive();if(live&&(!P.length||live.t>P.at(-1).t))P.push(live);
+    const ts=x=>x.date?Date.parse(x.date+'T12:00:00Z')/1000:0,mode=bb?'buyback':'market';
+    const v=P.map(p=>L.reduce((s,x)=>s+(ts(x)<=p.t?gToEUR(gVal(x,p,mode,g.cfg),x.ccy,p):0),0));
+    const ctx=$('cGold').getContext('2d'),gr=ctx.createLinearGradient(0,0,0,300);gr.addColorStop(0,'rgba(212,175,55,.35)');gr.addColorStop(1,'rgba(212,175,55,0)');
+    const dfmt=t=>new Date(t).toLocaleDateString('en-GB',S.gPer==='1M'?{day:'numeric',month:'short'}:{month:'short',year:'2-digit'});
+    S.charts.gold=new Chart($('cGold'),{type:'line',data:{datasets:[{data:P.map((p,i)=>({x:p.t*1000,y:v[i]})),borderColor:'#d4af37',backgroundColor:gr,fill:true,borderWidth:2,pointRadius:0,tension:.15}]},
+      options:{responsive:true,maintainAspectRatio:false,parsing:false,interaction:{mode:'nearest',axis:'x',intersect:false},plugins:{legend:{display:false},
+        tooltip:{callbacks:{title:c=>new Date(c[0].parsed.x).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}),label:c=>' '+fmtE(c.parsed.y)}}},
+        scales:{x:{type:'linear',min:P[0].t*1000,max:P.at(-1).t*1000,grid:{display:false},ticks:{maxTicksLimit:6,maxRotation:0,callback:v=>dfmt(v)}},y:{position:'right',grid:{color:css('--line2')},ticks:{callback:v=>kfmt(v)}}}}})}
+}
+function openGoldForm(id){
+  const m=$('modal'),ex=id?G.items.find(i=>i.id===id):null,it=ex?{...ex}:{type:'bar',country:'DE',unit:'g',qty:1,carat:24,date:todayISO(),pccy:'EUR'};
+  const opt=(a,v)=>a.map(([k,l])=>`<option value="${k}" ${String(k)===String(v)?'selected':''}>${l}</option>`).join('');
+  m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>${ex?'Edit gold':'Add gold'}</h2>
+  <p class="note" style="margin-top:6px">Saved to your gold dashboard’s private repo, so it appears there too.</p>
+  <form class="form mt" id="gf" autocomplete="off">
+    <label>Name<input type="text" name="name" value="${esc(it.name||'')}" placeholder="e.g. Heraeus 20 g bar, wedding necklace"></label>
+    <div class="row2"><label>Type<select name="type">${opt(Object.entries(GTYPES),it.type)}</select></label><label>Country<select name="country">${opt([['DE','Germany (€)'],['IN','India (₹)']],it.country)}</select></label></div>
+    <div class="row2"><label>Weight<span style="display:flex;gap:6px"><input type="number" step="any" min="0" name="weight" value="${it.weight??''}" required style="flex:1"><select name="unit" style="width:90px">${opt([['g','g'],['san','San']],it.unit||'g')}</select></span></label>
+      <label>Quantity<input type="number" step="1" min="1" name="qty" value="${it.qty||1}"></label></div>
+    <div class="row2"><label>Purity<select name="carat">${opt([[24,'24K · 999'],[22,'22K · 916'],[21,'21K · 875'],[18,'18K · 750'],[14,'14K · 585']],+it.carat||24)}</select></label><label>Bought on<input type="date" name="date" value="${esc(it.date||'')}" required></label></div>
+    <div class="row2"><label>Price paid (total)<span style="display:flex;gap:6px"><input type="number" step="any" min="0" name="price" value="${it.price??''}" style="flex:1"><select name="pccy" style="width:90px">${opt([['EUR','EUR'],['INR','INR'],['USD','USD']],it.pccy||'EUR')}</select></span></label>
+      <label>Note<input type="text" name="note" value="${esc(it.note||'')}"></label></div>
+    <p class="note" id="gPrev" style="margin:0"></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" type="submit">${ex?'Save':'Add gold'}</button><button class="btn ghost" type="button" id="gX">Cancel</button>${ex?'<button class="btn danger" type="button" id="gDel">Delete</button>':''}</div></form>`;
+  m.classList.add('on');$('scrim').classList.add('on');sheetOpened();$('mx').onclick=$('gX').onclick=closeAll;
+  const f=$('gf');const prev=()=>{const pt=gLive();if(!pt)return;const t={...it,type:f.type.value,country:f.country.value,weight:+f.weight.value,unit:f.unit.value,qty:+f.qty.value||1,carat:+f.carat.value};
+    if(!(t.weight>0)){$('gPrev').textContent='';return}const v=gVal(t,pt,'market',goldCfg()),c=GCOUNTRY[t.country].ccy;$('gPrev').innerHTML=`${fmtN(gFine(t),2)} g fine gold · worth about <b>${fmtC(v,c)}</b> today`};
+  f.oninput=f.onchange=prev;prev();
+  if(ex)$('gDel').onclick=async()=>{const b=$('gDel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete';return}
+    G.items=G.items.map(i=>i.id===ex.id?{id:ex.id,deleted:true,updated:Date.now()}:i);closeAll();build();render();await goldSave();build();render()};
+  f.onsubmit=async e=>{e.preventDefault();const n=v=>v===''?null:+v;
+    const o={...(ex||{}),id:ex?ex.id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),updated:Date.now(),name:f.name.value.trim(),type:f.type.value,country:f.country.value,
+      weight:n(f.weight.value),unit:f.unit.value,qty:+f.qty.value||1,carat:+f.carat.value,date:f.date.value,price:n(f.price.value),pccy:f.pccy.value,note:f.note.value.trim()};
+    if(ex)G.items=G.items.map(i=>i.id===ex.id?o:i);else G.items.push(o);closeAll();build();render();await goldSave();build();render()};
+}
+function openGoldConn(){
+  const m=$('modal'),c=goldConn()||{};
+  m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>Connect My Gold</h2>
+  <p class="note" style="margin-top:6px">${aurum('sync',null)?'This browser already has the gold dashboard’s connection, and it is used automatically. Enter a key here only to use a different one.':'Use a fine-grained GitHub key with Contents: Read and write on the gold dashboard’s private repo. It is stored only in this browser.'}</p>
+  <form class="form mt" id="gcf"><div class="row2"><label>GitHub user<input type="text" name="owner" value="${esc(c.owner||'')}" placeholder="your GitHub username"></label><label>Private gold repo<input type="text" name="repo" value="${esc(c.repo||'')}" placeholder="gold repo name"></label></div>
+    <label>Access key<input type="password" name="token" placeholder="${c.token?'saved – leave empty to keep':'github_pat_…'}" autocomplete="off"></label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="submit">Connect & load</button>${load('goldSync',null)?'<button class="btn danger" type="button" id="gcOff">Remove this key</button>':''}</div></form>`;
+  m.classList.add('on');$('scrim').classList.add('on');sheetOpened();$('mx').onclick=closeAll;
+  if($('gcOff'))$('gcOff').onclick=()=>{save('goldSync',null);closeAll();toast('Key removed')};
+  $('gcf').onsubmit=async e=>{e.preventDefault();const f=e.target,tok=f.token.value.trim()||c.token;if(!tok||!f.owner.value||!f.repo.value){toast('Fill in user, repo and key');return}
+    save('goldSync',{owner:f.owner.value.trim(),repo:f.repo.value.trim(),token:tok});G.err='';await goldLoad();build();render();closeAll();toast(G.src==='repo'?'My Gold connected':'Could not load: '+G.err)};
+}
+
 function emptyState(){
   $('app').innerHTML=`<div class="card empty"><h2>Connect your holdings</h2><p>Prices are live, but your positions are private and are not stored on this public site. Connect the private GitHub repo that holds <code>holdings.json</code>, or import the file on this device.</p>
   <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="eConnect">Connect private repo</button><label class="btn ghost">Import holdings.json<input type="file" id="eImp" accept=".json" hidden></label></div></div>`;
@@ -1616,6 +1770,7 @@ let _rs;window.addEventListener('resize',()=>{clearTimeout(_rs);_rs=setTimeout((
   const src=await loadHoldings();
   if(!src){emptyState();return}
   build();render();
+  goldLoad().then(()=>{build();render()});
   setInterval(async()=>{try{const old=S.P.ts;await loadPrices();if(S.P.ts!==old){build();render()}}catch(e){}},5*60*1000);
 })();
 </script>
