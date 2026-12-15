@@ -1418,7 +1418,7 @@ function rRealised(){
       <div class="stat"><span>Net realised ${yr==='all'?'':yr}</span><b class="num ${cls(sum(L,'realizedEUR'))}">${fmtSE(sum(L,'realizedEUR'),2)}</b><small>${L.length} sale${L.length===1?'':'s'}</small></div>
       <div class="stat"><span>Gains</span><b class="num up">${fmtSE(sum(gains,'realizedEUR'),2)}</b><small>${gains.length} winning sales</small></div>
       <div class="stat"><span>Losses</span><b class="num down">${fmtSE(sum(losses,'realizedEUR'),2)}</b><small>${losses.length} losing sales</small></div>
-      <div class="stat"><span>Proceeds · tax withheld</span><b class="num">${fmtE(sum(L,'proceedsEUR'))}</b><small>tax ${fmtE(sum(L,'taxEUR'),2)} · fees in trade currency</small></div>
+      <div class="stat"><span>Sale proceeds</span><b class="num">${fmtE(sum(L,'proceedsEUR'))}</b><small>money received from the sales · tax withheld: ${sum(L,'taxEUR')?fmtE(sum(L,'taxEUR'),2):'none recorded'}</small></div>
     </div>
     <p class="note">Older realised amounts without a date, from the Yahoo export: ${fmtSE(pre,2)} – included in the Overview total, not split by year here. Figures are for tracking – your broker's tax statement (e.g. FIFO for German depots) is what counts for tax.</p></div>
   ${Object.keys(byAcc).length?`<div class="card mt"><div class="ch"><div><h2>By account</h2></div></div><div class="mv">${Object.entries(byAcc).sort((a,b)=>b[1].pl-a[1].pl).map(([a,x])=>`<div class="nm">${esc(a)}<small>${x.n} sale${x.n===1?'':'s'}</small></div><div class="r mut" style="font-weight:500">${fmtE(x.proc)}</div><div class="r ${cls(x.pl)}">${fmtSE(x.pl,2)}</div>`).join('')}</div></div>`:''}
