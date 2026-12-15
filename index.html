@@ -700,17 +700,19 @@ function rOverview(){
   el.innerHTML=`
   <div class="grid g-hero">
     <div class="card glow hero">
-      ${M.cash?`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div class="eyebrow">${S.heroView==='inv'?'Investments · stocks, ETFs, ETC, private':'Net worth · investments + cash'}</div>
+      ${M.cash?`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div class="eyebrow">${S.heroView==='inv'?'Investments · stocks, funds, crypto':'Net worth · investments + cash'}</div>
         <div class="seg" id="heroSeg"><button data-hv="net" class="${S.heroView!=='inv'?'on':''}">Net worth</button><button data-hv="inv" class="${S.heroView==='inv'?'on':''}">Investments</button></div></div>`
         :'<div class="eyebrow">Total portfolio value</div>'}
       <div class="big num">${fmtE(M.cash&&S.heroView==='inv'?M.invested:M.total)}</div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span class="chg num ${cls(dayE)}">${dayE>=0?'▲':'▼'} ${fmtSE(dayE)} · ${fmtP(prev?dayE/prev:0,2)}</span><span class="mut" style="font-size:12px">today · ${ups} up · ${downs} down</span>
       </div>
-      ${M.cash?`<div class="nwsplit">
-        <div class="nwbar"><i style="width:${fmtN(M.invested/M.total*100,2)}%;background:var(--gold)"></i><i style="width:${fmtN(M.cash/M.total*100,2)}%;background:var(--violet)"></i></div>
-        <div class="nwleg num"><div data-hv="inv"><span><i style="background:var(--gold)"></i>Investments</span><b>${fmtE(M.invested)}</b><small>${fmtPu(M.invested/M.total)} · ${M.pos.length} holdings</small></div>
-          <div data-go="cash"><span><i style="background:var(--violet)"></i>Cash</span><b>${fmtE(M.cash)}</b><small>${fmtPu(M.cash/M.total)} · ${M.cashAcc.filter(c=>c.eur!=null).length} accounts</small></div></div></div>`:''}
+      ${(()=>{const cr=M.pos.filter(p=>p.type==='Crypto'),crV=cr.reduce((s,p)=>s+p.value,0),crD=cr.reduce((s,p)=>s+p.dayE,0),crP=cr.reduce((s,p)=>s+p.prevValue,0),
+          eqV=M.invested-crV,eqD=dayE-crD,eqP=prev-crP,base=S.heroView==='inv'||!M.cash?M.invested:M.total;
+          const parts=[['Stocks & funds','var(--gold)',eqV,`${fmtP(eqP?eqD/eqP:0,2)} today`,'holdings',eqD],...(crV?[['Crypto','var(--s2)',crV,`${fmtP(crP?crD/crP:0,2)} 24h`,'crypto',crD]]:[]),...(M.cash&&S.heroView!=='inv'?[['Cash','var(--violet)',M.cash,`${M.cashAcc.filter(c=>c.eur!=null).length} accounts`,'cash',null]]:[])];
+          if(parts.length<2)return '';
+          return `<div class="nwsplit"><div class="nwbar">${parts.map(x=>`<i style="width:${fmtN(x[2]/base*100,2)}%;background:${x[1]}"></i>`).join('')}</div>
+          <div class="nwleg num" style="grid-template-columns:repeat(${parts.length},minmax(0,1fr))">${parts.map(x=>`<div data-go="${x[4]}"><span><i style="background:${x[1]}"></i>${x[0]}</span><b>${kfmt(x[2])}</b><small>${fmtPu(x[2]/base)} · <span style="color:${x[5]==null?'inherit':x[5]>0?'var(--up)':x[5]<0?'var(--down)':'inherit'}">${x[3]}</span></small></div>`).join('')}</div></div>`})()}
       <div class="kpis">
         <div class="kpi"><span>Unrealised P/L</span><b class="${cls(unr)}">${fmtSE(unr)}</b><small class="${cls(unr)}">${fmtP(cost?unr/cost:0)} on cost</small></div>
         <div class="kpi"><span>Realised P/L</span><b class="${cls(real)}">${fmtSE(real)}</b><small class="mut">lifetime</small></div>
