@@ -261,6 +261,16 @@ table.h tr.tot td{font-weight:800;border-top:1px solid var(--line);background:va
     background:color-mix(in srgb,var(--surface2) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:var(--text);
     font:600 15px var(--sans);box-shadow:0 8px 30px rgba(0,0,0,.5),0 0 18px rgba(var(--acc-rgb),.25);cursor:pointer}
 }
+.nwsplit{margin-top:14px}
+.nwbar{display:flex;gap:2px;height:8px;border-radius:5px;overflow:hidden;background:rgba(255,255,255,.05)}
+.nwbar i{display:block;height:100%}
+.nwleg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.nwleg>div{border:1px solid var(--line2);border-radius:12px;padding:9px 12px;cursor:pointer}
+.nwleg>div:hover{border-color:rgba(var(--acc-rgb),.5)}
+.nwleg span{display:flex;align-items:center;gap:6px;font:500 10px var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.nwleg span i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.nwleg b{display:block;font-size:18px;font-weight:700;margin-top:3px}
+.nwleg small{display:block;font-size:11.5px;color:var(--muted)}
 footer{margin-top:40px;color:var(--faint);font-size:11.5px;line-height:1.6}
 
 @media (max-width:1050px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.ret-strip{grid-template-columns:repeat(4,minmax(0,1fr))}.g-hero,.g-main,.g3{grid-template-columns:minmax(0,1fr)}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -346,7 +356,7 @@ const S={
   P:null,H:null,page:load('page','overview'),period:load('period','1M'),chartMode:load('chartMode','value'),
   bench:load('bench','EUNL.DE'),rf:load('rf',2.5),theme:load('theme','nexus'),
   groupBy:load('groupBy','account'),fAcc:load('fAcc',[]),fType:load('fType',[]),q:'',sort:load('sort',{k:'value',d:-1}),
-  sync:load('sync',null),sha:null,charts:{},tmPeriod:load('tmPeriod','1D'),
+  sync:load('sync',null),heroView:load('heroView','net'),sha:null,charts:{},tmPeriod:load('tmPeriod','1D'),
 };
 
 const accList=()=>{const H=S.H||{};const a=(H.accounts||[]).map(x=>typeof x==='string'?{name:x}:x).filter(x=>x.name!=='Watchlist');(H.positions||[]).forEach(p=>{if(p.watch)return;const n=p.account||'Unassigned';if(!a.some(x=>x.name===n))a.push({name:n})});return a};
@@ -644,16 +654,23 @@ function rOverview(){
   el.innerHTML=`
   <div class="grid g-hero">
     <div class="card glow hero">
-      <div class="eyebrow">${M.cash?'Net worth · investments + cash':'Total portfolio value'}</div>
-      <div class="big num">${fmtE(M.total)}</div>
+      ${M.cash?`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div class="eyebrow">${S.heroView==='inv'?'Investments · stocks, ETFs, ETC, private':'Net worth · investments + cash'}</div>
+        <div class="seg" id="heroSeg"><button data-hv="net" class="${S.heroView!=='inv'?'on':''}">Net worth</button><button data-hv="inv" class="${S.heroView==='inv'?'on':''}">Investments</button></div></div>`
+        :'<div class="eyebrow">Total portfolio value</div>'}
+      <div class="big num">${fmtE(M.cash&&S.heroView==='inv'?M.invested:M.total)}</div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-        <span class="chg num ${cls(dayE)}">${dayE>=0?'▲':'▼'} ${fmtSE(dayE)} · ${fmtP(prev?dayE/prev:0,2)}</span><span class="mut" style="font-size:12px">today · ${ups} up · ${downs} down${M.cash?` · investments ${kfmt(M.invested)} · cash ${kfmt(M.cash)}`:''}</span>
+        <span class="chg num ${cls(dayE)}">${dayE>=0?'▲':'▼'} ${fmtSE(dayE)} · ${fmtP(prev?dayE/prev:0,2)}</span><span class="mut" style="font-size:12px">today · ${ups} up · ${downs} down</span>
       </div>
+      ${M.cash?`<div class="nwsplit">
+        <div class="nwbar"><i style="width:${fmtN(M.invested/M.total*100,2)}%;background:var(--gold)"></i><i style="width:${fmtN(M.cash/M.total*100,2)}%;background:var(--violet)"></i></div>
+        <div class="nwleg num"><div data-hv="inv"><span><i style="background:var(--gold)"></i>Investments</span><b>${fmtE(M.invested)}</b><small>${fmtPu(M.invested/M.total)} · ${M.pos.length} holdings</small></div>
+          <div data-go="cash"><span><i style="background:var(--violet)"></i>Cash</span><b>${fmtE(M.cash)}</b><small>${fmtPu(M.cash/M.total)} · ${M.cashAcc.filter(c=>c.eur!=null).length} accounts</small></div></div></div>`:''}
       <div class="kpis">
         <div class="kpi"><span>Unrealised P/L</span><b class="${cls(unr)}">${fmtSE(unr)}</b><small class="${cls(unr)}">${fmtP(cost?unr/cost:0)} on cost</small></div>
         <div class="kpi"><span>Realised P/L</span><b class="${cls(real)}">${fmtSE(real)}</b><small class="mut">lifetime</small></div>
         <div class="kpi"><span>Cost basis</span><b>${fmtE(cost)}</b><small class="mut">${M.pos.length} positions</small></div>
-        <div class="kpi" data-go="cash" style="cursor:pointer"><span>Cash</span><b>${M.cash?fmtE(M.cash):'—'}</b><small class="mut">${M.cash?fmtPu(M.cash/M.total)+' of net worth':'add on the Cash page'}</small></div>
+        ${M.cash?`<div class="kpi"><span>Total gain</span><b class="${cls(unr+real)}">${fmtSE(unr+real)}</b><small class="mut">unrealised + realised</small></div>`
+          :`<div class="kpi" data-go="cash" style="cursor:pointer"><span>Cash</span><b>—</b><small class="mut">add on the Cash page</small></div>`}
       </div>
     </div>
     <div class="card">
@@ -699,6 +716,7 @@ function rOverview(){
   bindPer(el,k=>{S.period=k;save('period',k);render()});
   el.querySelectorAll('#cmode button').forEach(b=>b.onclick=()=>{S.chartMode=b.dataset.m;save('chartMode',S.chartMode);render()});
   el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+  el.querySelectorAll('[data-hv]').forEach(b=>b.onclick=()=>{S.heroView=b.dataset.hv;save('heroView',S.heroView);render()});
   // movers
   const mv=M.ok.filter(p=>p.value>0).sort((a,b)=>b.dayP-a.dayP);const top=mv.slice(0,5),bot=mv.slice(-5).reverse();
   const line=p=>`<div class="nm" data-id="${esc(p.id)}">${esc(short(p.name))}<small>${esc(p.symbol)}</small></div><div class="r ${cls(p.dayP)}">${fmtP(p.dayP,2)}</div><div class="r ${cls(p.dayE)}" style="font-weight:500">${fmtSE(p.dayE)}</div>`;
