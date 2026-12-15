@@ -1893,7 +1893,7 @@ function insights(){
 
   // 11 · drawdown from the 12-month high
   const v=M.valSeries||[];if(v.length>260){const w=v.slice(-252),pk=Math.max(...w),dd_=v.at(-1)/pk-1;
-    if(dd_<=-0.1)out.push({k:'drawdown',score:Math.abs(dd_)*inv*0.2,title:`Investments ${fmtP(dd_,0)} from their 12-month high`,body:`About ${E(pk-v.at(-1))} below the peak at today's holdings. Drawdowns like this are when rebalancing and adding to quality positions tend to pay off, and when selling in a hurry tends not to.`,say:`Your investments are ${spPct(dd_)} below their twelve-month high.`})}
+    if(dd_<=-0.1)out.push({k:'drawdown',score:Math.abs(dd_)*inv*0.2,title:`Investments ${fmtP(dd_,0)} from their 12-month high`,body:`About ${E(pk-v.at(-1))} below the peak at today's holdings. Moves of this size are normal for equity portfolios. Rebalancing on a plan tends to work out better than reacting to headlines, whether that means selling in a hurry or buying on impulse.`,say:`Your investments are ${spPct(dd_)} below their twelve-month high.`})}
 
   const bar=Math.max(250,0.001*NW);
   return out.filter(x=>x.score>=bar).sort((a,b)=>b.score-a.score).slice(0,5);
