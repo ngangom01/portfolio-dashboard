@@ -9,6 +9,9 @@
 <title>Nexus · Portfolio</title>
 <meta name="claude:search" content="A dark, futuristic stock portfolio dashboard in euros. It shows total value, daily and period returns against a benchmark, holdings grouped by account or asset type, momentum and weakness signals, a heatmap, and risk figures such as volatility, drawdown and correlation. Similar to a personal wealth tracker or a trading terminal overview.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Portfolio">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&family=Orbitron:wght@500;600;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
@@ -141,6 +144,13 @@ body[data-theme=aurum] .hero .big{background:linear-gradient(180deg,var(--gold2)
 .ring .c b{font-family:var(--num);font-size:28px;font-weight:800;display:block;line-height:1}
 .ring .c span{font-size:10px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
 .health{display:flex;gap:18px;align-items:center}
+/* touch screens: every control at least ~40 px tall so it is easy to hit with a thumb */
+@media (pointer:coarse){
+  .seg button{min-height:38px;padding-top:0;padding-bottom:0;display:inline-flex;align-items:center;justify-content:center}
+  .chip{min-height:38px;display:inline-flex;align-items:center}
+  .btn,select,input[type=search],input[type=text],input[type=number],input[type=date]{min-height:42px}
+  [data-gk]{min-height:44px}
+}
 .hline{font-size:13px;margin:-4px 0 12px;color:var(--muted);line-height:1.45}.hline b{font-weight:700}
 .health ul{list-style:none;display:grid;gap:7px;font-size:12.5px;flex:1;min-width:0}
 .health li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed var(--line2);padding-bottom:5px}
@@ -653,9 +663,15 @@ function perfSeries(per){
 
 /* ====================================================================== data loading */
 async function loadPrices(){
-  const r=await fetch('data/prices.json?t='+Date.now(),{cache:'no-store'});
-  if(!r.ok)throw new Error('prices '+r.status);
-  S.P=await r.json();for(const k in _ser)delete _ser[k];
+  // small latest.json every time; the 5-year history only when its version changes (cached by the browser and offline cache)
+  let L=null;try{const r=await fetch('data/latest.json?t='+Date.now(),{cache:'no-store'});if(r.ok)L=await r.json()}catch(e){}
+  if(!L||!L.histV){const r=await fetch('data/prices.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('prices '+r.status);S.P=await r.json();for(const k in _ser)delete _ser[k];return}
+  if(!S._hist||S._hist.v!==L.histV){const h=await fetch('data/history.json?v='+L.histV);if(!h.ok)throw new Error('history '+h.status);S._hist={v:L.histV,d:await h.json()}}
+  const H=S._hist.d,merge=(m,h)=>{const o={...m};delete o.last;const l=m.last;
+    if(h&&h.c&&h.c.length){o.d0=h.d0;o.dd=h.dd.slice();o.c=h.c.slice();if(l&&l.d>h.dl){o.dd.push(l.d-h.dl);o.c.push(l.c)}}
+    else if(l){o.d0=l.d;o.dd=[];o.c=[l.c]}else{o.d0=0;o.dd=[];o.c=[]}return o};
+  const q={},fx={};for(const k in L.q)q[k]=merge(L.q[k],H.q[k]);for(const k in L.fx)fx[k]=merge(L.fx[k],H.fx[k]);
+  S.P={ts:L.ts,full:L.full,bench:L.bench,log:L.log,q,fx};for(const k in _ser)delete _ser[k];
 }
 async function gh(path,opt={}){
   const c=S.sync;const r=await fetch('https://api.github.com/repos/'+c.owner+'/'+c.repo+'/contents/'+path,{cache:'no-store',...opt,
@@ -2090,6 +2106,7 @@ ${hk.length?`<p style="font-size:14px;background:#fff7e0;padding:10px 12px;borde
     investments:{eur:r2(M.invested),weekPct:r4(invW.p)},benchmark:{name:bName,weekPct:r4(bW)},
     notes:NOTES.map(x=>({title:x.title,body:x.body,say:x.say,kind:x.k})),best,worst,drivers,signals:sig,concentration:conc,deposits:deps,cashDue:due,speech,text:lines.join('\n'),html,subject:`Portfolio ${fmtE(total)} · ${P(weekP,1)} this week`}
 }
+if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 (async function boot(){
   setTheme(S.theme);
   try{await loadPrices()}catch(e){$('app').innerHTML='<div class="card empty"><h2>No price data yet</h2><p>Run the “Update prices & deploy” workflow in GitHub Actions once.</p></div>';$('liveTxt').textContent='No data';window.nexusReady='no-prices';return}

@@ -194,6 +194,35 @@ def build_symbol(sym, old, full):
     return o
 
 
+def write_split(out):
+    """Phone-friendly split: history.json (daily closes up to the previous trading day; changes about once a day,
+    fetched with a version in its URL so browsers and the offline cache keep it) and latest.json (last prices,
+    intraday, the newest daily close; small, fetched on every refresh)."""
+    import hashlib
+    hist, lat = {"q": {}, "fx": {}}, {"q": {}, "fx": {}}
+    for kind in ("q", "fx"):
+        for s, o in out[kind].items():
+            days = unpack(o)
+            meta = {k: v for k, v in o.items() if k not in ("d0", "dd", "c")}
+            if days:
+                last = max(days)
+                meta["last"] = {"d": last, "c": days[last]}
+                rest = {k: v for k, v in days.items() if k < last}
+                if rest:
+                    h = pack(rest)
+                    h["dl"] = max(rest)
+                    hist[kind][s] = h
+            lat[kind][s] = meta
+    blob = json.dumps(hist, separators=(",", ":"), sort_keys=True)
+    v = hashlib.sha1(blob.encode()).hexdigest()[:12]
+    with open(os.path.join(DATA, "history.json"), "w") as f:
+        f.write(blob)
+    lat.update({"ts": out["ts"], "full": out["full"], "bench": out["bench"], "log": out["log"], "histV": v})
+    with open(os.path.join(DATA, "latest.json"), "w") as f:
+        json.dump(lat, f, separators=(",", ":"))
+    log(f"split: history {len(blob)//1024} KB (v {v}), latest {os.path.getsize(os.path.join(DATA, 'latest.json'))//1024} KB")
+
+
 def main():
     os.makedirs(DATA, exist_ok=True)
     try:
@@ -229,6 +258,7 @@ def main():
            "q": q, "fx": fx, "log": LOG[-40:]}
     with open(OUT, "w") as f:
         json.dump(out, f, separators=(",", ":"))
+    write_split(out)
     ok = sum(1 for s in syms if s in q)
     log(f"wrote {OUT}: {ok}/{len(syms)} holdings, {len(fx)} fx")
     if syms and ok == 0:
