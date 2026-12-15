@@ -1318,13 +1318,14 @@ function rCash(){
       <div class="mut" style="font-size:12.5px">${known.length} of ${C.length} accounts with a balance · ${fmtPu(M.total?tot/M.total:0)} of net worth</div>
       <div class="kpis">${Object.entries(byCcy).map(([c,x])=>`<div class="kpi"><span>In ${esc(c)}</span><b>${fmtC(x.bal,c)}</b><small class="mut">${c==='EUR'?fmtPu(tot?x.eur/tot:0)+' of cash':fmtE(x.eur)+' · '+fmtPu(tot?x.eur/tot:0)}</small></div>`).join('')}
         <div class="kpi"><span>Interest / year</span><b class="up">${fmtE(int)}</b><small class="mut">avg ${fmtN(wr*100,2)}% on all cash</small></div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn" id="cUpd">Update balances</button><button class="btn ghost" id="cAdd">+ Add account</button></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn" id="cUpd">Month-end balances</button><button class="btn ghost" id="cAdd">+ Add account</button></div></div>
     <div class="card"><div class="ch"><div><h2>Checks</h2><p>What needs attention</p></div></div><div class="mv" style="grid-template-columns:minmax(0,1fr) auto">
-      ${stale.length?`<div class="nm" style="white-space:normal"><span class="tag t-warn">Update</span> ${stale.length} balance${stale.length>1?'s are':' is'} missing or older than 5 weeks</div><div></div>`:'<div class="nm"><span class="tag t-lead">Fresh</span> All balances updated in the last 5 weeks</div><div></div>'}
+      ${(()=>{const d=dueMonth();return d?`<div class="nm" style="white-space:normal"><span class="tag t-warn">Month-end</span> ${ymLabel(d)} balances not entered yet</div><div></div>`:stale.length?`<div class="nm" style="white-space:normal"><span class="tag t-warn">Update</span> ${stale.length} balance${stale.length>1?'s are':' is'} missing or older than 5 weeks</div><div></div>`:'<div class="nm"><span class="tag t-lead">Up to date</span> Month-end balances entered</div><div></div>'})()}
       ${over.length?over.map(x=>`<div class="nm" style="white-space:normal"><span class="tag t-lag">Above guarantee</span> ${esc(x.bank)}: ${fmtC(x.v,x.z)} is above the statutory ${fmtC(PROTECT[x.z],x.z)} deposit guarantee</div><div></div>`).join(''):`<div class="nm" style="white-space:normal"><span class="tag t-lead">Covered</span> Every bank is within the statutory deposit guarantee (€100k EU · ₹5 lakh India, per bank and person)</div><div></div>`}
       ${(()=>{const d=C.filter(c=>c.dep&&c.daysLeft!=null&&c.daysLeft<=30).sort((a,b)=>a.daysLeft-b.daysLeft);return d.map(c=>`<div class="nm" style="white-space:normal"><span class="tag ${c.matured?'t-lag':'t-warn'}">${c.matured?'Matured':'Maturing'}</span> ${esc(c.name)} ${c.matured?'matured on '+esc(c.maturity)+' – record the renewal or payout':'matures in '+c.daysLeft+' day'+(c.daysLeft===1?'':'s')+' ('+esc(c.maturity)+') · '+fmtC(c.matVal,c.ccy)}</div><div></div>`).join('')})()}
       ${(()=>{const idle=C.filter(c=>c.eur>2000&&!c.rate&&c.type!=='Broker cash');return idle.length?`<div class="nm" style="white-space:normal"><span class="tag t-info">Idle</span> ${fmtE(idle.reduce((s,c)=>s+c.eur,0))} sits at 0% in ${idle.map(c=>esc(c.name)).join(', ')}</div><div></div>`:''})()}
-    </div>${cashHistory()?'<div class="chart sm mt"><canvas id="cCash"></canvas></div>':'<p class="note">A history chart appears after your second balance update.</p>'}</div></div>
+    </div></div></div>
+  ${monthlyCard()}
   ${depLadder(C)}
   <div class="card mt"><div class="ch"><div><h2>Accounts</h2><p>Tap an account to edit · balances in their own currency, € at today's rate</p></div>
     <div class="seg">${[['country','Country'],['bank','Bank'],['type','Type'],['ccy','Currency']].map(([k,l])=>`<button data-cg="${k}" class="${S.cashGroup===k?'on':''}">${l}</button>`).join('')}</div></div>
@@ -1333,11 +1334,25 @@ function rCash(){
     <p class="note">Interest is an estimate: balance × rate for a full year. The deposit check treats each bank and person separately; broker cash is usually held at partner banks.</p></div>`;
   el.querySelectorAll('[data-cg]').forEach(b=>b.onclick=()=>{S.cashGroup=b.dataset.cg;rCash()});
   el.querySelectorAll('[data-cash]').forEach(e=>e.onclick=()=>openCashForm(e.dataset.cash));
-  $('cUpd').onclick=openCashUpdate;$('cAdd').onclick=()=>openCashForm(null);if($('cAddDep'))$('cAddDep').onclick=()=>openCashForm(null,'Fixed deposit');
-  const h=cashHistory();if(h)S.charts.cash=new Chart($('cCash'),{type:'line',data:{labels:h.map(x=>fmtDay(x[0],{day:'numeric',month:'short',year:'2-digit'})),datasets:[{data:h.map(x=>x[1]),borderColor:css('--gold'),backgroundColor:`rgba(${css('--acc-rgb')},.15)`,fill:true,pointRadius:3,borderWidth:2,tension:.2}]},
+  $('cUpd').onclick=()=>openCashUpdate();$('cAdd').onclick=()=>openCashForm(null);if($('cAddDep'))$('cAddDep').onclick=()=>openCashForm(null,'Fixed deposit');
+  const h=cashHistory();if(h&&$('cCash'))S.charts.cash=new Chart($('cCash'),{type:'bar',data:{labels:h.map(x=>ymLabel(x.month)),datasets:[{data:h.map(x=>x.totalEUR),backgroundColor:h.map((x,i)=>i===h.length-1?css('--gold'):`rgba(${css('--acc-rgb')},.45)`),borderRadius:4,maxBarThickness:46}]},
     options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+fmtE(c.parsed.y)}}},scales:{x:{grid:{display:false}},y:{position:'right',ticks:{callback:v=>kfmt(v)}}}}});
+  el.querySelectorAll('[data-ym]').forEach(b=>b.onclick=()=>openCashUpdate(b.dataset.ym));
 }
 /* total cash in € on each date a balance was updated (each account carried forward, at today's rate) */
+function monthlyCard(){const h=cashHistory();const due=dueMonth();const ccys=h?[...new Set(h.flatMap(x=>Object.keys(x.byCcy)))].sort((a,b)=>(a==='EUR'?-1:b==='EUR'?1:a.localeCompare(b))):[];
+  if(!h)return `<div class="card mt"><div class="ch"><div><h2>Monthly history</h2><p>Your month-end totals will build up here</p></div><button class="btn ghost" data-ym="${defaultMonth()}">Enter ${ymLabel(defaultMonth())}</button></div><p class="note" style="margin-top:0">Each month-end entry is kept with that month's exchange rates, so the history shows what your cash was worth at the time.</p></div>`;
+  const rows=[...h].reverse().map((x,i,a)=>{const p=a[i+1],d=p?x.totalEUR-p.totalEUR:null;return `<tr class="row" data-ym="${x.month}"><td style="font-family:var(--sans)"><span class="n" style="min-width:0">${ymLabel(x.month)}</span></td><td><b>${fmtE(x.totalEUR)}</b></td>
+    <td class="${cls(d)}">${d==null?'—':fmtSE(d)}</td><td class="${cls(d)}">${d==null||!p.totalEUR?'—':fmtP(d/p.totalEUR,1)}</td>${ccys.map(c=>`<td>${x.byCcy[c]?fmtC(x.byCcy[c].bal,c):'—'}</td>`).join('')}</tr>`}).join('');
+  const first=h[0],last=h[h.length-1],chg=last.totalEUR-first.totalEUR;
+  return `<div class="card mt"><div class="ch"><div><h2>Monthly history</h2><p>Month-end total cash · each month at its own exchange rates · tap a month to edit it</p></div>${due?`<button class="btn" data-ym="${due}">Enter ${ymLabel(due)}</button>`:''}</div>
+    ${h.length>1?`<div class="kpis" style="margin:0 0 12px"><div class="kpi"><span>Since ${ymLabel(first.month)}</span><b class="${cls(chg)}">${fmtSE(chg)}</b><small class="${cls(chg)}">${fmtP(first.totalEUR?chg/first.totalEUR:0,1)}</small></div>
+      <div class="kpi"><span>Avg per month</span><b class="${cls(chg)}">${fmtSE(chg/(h.length-1))}</b><small class="mut">${h.length} months</small></div></div>`:''}
+    <div class="chart sm"><canvas id="cCash"></canvas></div>
+    <div class="tbl-wrap mt"><table class="h" style="min-width:560px"><thead><tr><th>Month</th><th>Total €</th><th>Change €</th><th>Change %</th>${ccys.map(c=>`<th>In ${c}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></div>`}
+/* the month that should be entered next: last month if missing, else none (this month from the 20th) */
+function dueMonth(){const have=new Set((S.H.cashSnapshots||[]).map(x=>x.month)),t=todayISO(),cur=ymOf(t),prev=prevYm(cur);
+  if(!(S.H.cashAccounts||[]).length)return null;if(!have.has(prev))return prev;if(+t.slice(8,10)>=20&&!have.has(cur))return cur;return null}
 function depLadder(C){const D=C.filter(c=>c.dep).sort((a,b)=>(a.matDay??1e9)-(b.matDay??1e9));if(!D.length)return '';
   const tot=D.reduce((s,c)=>s+(c.eur||0),0),mat=D.reduce((s,c)=>s+(c.matVal!=null&&c.eur!=null&&c.val?c.eur*c.matVal/c.val:0),0),nx=D.find(c=>c.daysLeft!=null&&c.daysLeft>0);
   const maxD=Math.max(...D.map(c=>c.daysLeft||0),30);
@@ -1348,23 +1363,45 @@ function depLadder(C){const D=C.filter(c=>c.dep).sort((a,b)=>(a.matDay??1e9)-(b.
       <div class="stat"><span>Avg rate</span><b class="num">${tot?fmtN(D.reduce((s,c)=>s+(c.eur||0)*(c.rate||0),0)/tot,2)+'%':'—'}</b><small>weighted by value</small></div></div>
     <div class="bars">${D.map(c=>`<div class="bar-row" data-cash="${esc(c.id)}" style="cursor:pointer"><div class="lb">${esc(c.name)}</div><div class="track"><div class="fill" style="left:0;width:${c.daysLeft!=null?Math.max(2,Math.min(100,c.daysLeft/maxD*100)):0}%;background:${c.daysLeft!=null&&c.daysLeft<=30?'var(--warn)':'var(--gold)'}"></div></div>
       <div class="v">${c.maturity?esc(fmtDay(c.matDay,{month:'short',year:'2-digit'})):'—'}<small>${c.daysLeft!=null?(c.matured?'matured':c.daysLeft+'d'):''}</small></div></div>`).join('')}</div></div>`}
-function cashHistory(){const C=S.M.cashAcc;const dates=new Set();C.forEach(c=>(c.history||[]).forEach(h=>dates.add(h.date)));const D=[...dates].sort();if(D.length<2)return null;
-  return D.map(d=>{let s=0;C.forEach(c=>{const hs=(c.history||[]).filter(h=>h.date<=d);if(hs.length){const fx=fxNow(c.ccy)||1;s+=hs[hs.length-1].balance/fx}});return [dayNum(Date.parse(d+'T12:00:00Z')/1000),s]})}
-function setBalance(c,bal,date){const d=date||todayISO();c.balance=bal;c.updated=d;c.history=(c.history||[]).filter(h=>h.date!==d);c.history.push({date:d,balance:bal});c.history.sort((a,b)=>a.date.localeCompare(b.date));if(c.history.length>120)c.history=c.history.slice(-120)}
-function openCashUpdate(){
-  const H=S.H,m=$('modal'),C=H.cashAccounts||[];
-  m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>Update balances</h2>
-  <p class="note" style="margin-top:6px">Fields show the last balances. Change what moved; saving confirms every filled-in balance as of the date above and adds it to the history. Empty fields are skipped.</p>
-  <form class="form mt" id="cuf"><label style="max-width:220px">Date<input type="date" name="date" value="${todayISO()}" max="${todayISO()}"></label>
-    ${C.map((c,i)=>isDep(c.type)?'':`<label style="display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px;align-items:center;color:var(--text);font-size:13.5px">
-      <span>${esc(c.name)}<small style="display:block;color:var(--muted);font-size:11px">${esc(c.bank)} · ${esc(c.ccy||'EUR')}${c.updated?' · last '+esc(c.updated):''}</small></span>
-      <input type="number" step="any" inputmode="decimal" data-i="${i}" value="${c.balance??''}" placeholder="${esc(c.ccy||'EUR')}"></label>`).join('')}
-    ${C.some(c=>isDep(c.type))?'<p class="note">Fixed deposits and FCNR are not listed: their value grows by itself from rate and dates. Edit them on the Cash page when they renew.</p>':''}
-    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" type="submit">Save balances</button><button class="btn ghost" type="button" id="cuX">Cancel</button></div></form>`;
+/* ---- month-end cash snapshots ---- */
+const ymOf=iso=>iso.slice(0,7);
+const monthEnd=ym=>{const [y,m]=ym.split('-').map(Number);const d=new Date(Date.UTC(y,m,0));return d.toISOString().slice(0,10)};
+const ymLabel=ym=>new Date(ym+'-15T12:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});
+function defaultMonth(){const t=todayISO(),d=+t.slice(8,10);if(d>=20)return ymOf(t);const x=new Date(t+'T12:00:00Z');x.setUTCDate(0);return x.toISOString().slice(0,7)}
+function prevYm(ym){const x=new Date(ym+'-15T12:00:00Z');x.setUTCMonth(x.getUTCMonth()-1);return x.toISOString().slice(0,7)}
+/* balance of an account as of a date: last history entry on or before it */
+function balAsOf(c,date){if(isDep(c.type)){if(blank(c.balance)||(c.start&&c.start>date))return null;const d=dayNum(Date.parse(date+'T12:00:00Z')/1000),m=c.maturity?dayNum(Date.parse(c.maturity+'T12:00:00Z')/1000):null;return depValue(c,m!=null?Math.min(d,m):d)}
+  const h=(c.history||[]).filter(x=>x.date<=date);return h.length?+h[h.length-1].balance:null}
+function fxAsOf(ccy,date){if(ccy==='EUR')return 1;return date>=todayISO()?fxNow(ccy):fxAt(ccy,dayNum(Date.parse(date+'T12:00:00Z')/1000))}
+/* store the total for a month, each account valued at that month-end's exchange rate */
+function snapshotMonth(H,ym){const date=[monthEnd(ym),todayISO()].sort()[0];const acc={},byCcy={};let tot=0;
+  (H.cashAccounts||[]).forEach(c=>{const b=balAsOf(c,date);if(b==null)return;const ccy=c.ccy||'EUR',f=fxAsOf(ccy,date)||fxNow(ccy)||1,e=b/f;
+    acc[c.id]={bal:Math.round(b*100)/100,eur:Math.round(e*100)/100};tot+=e;const x=byCcy[ccy]||(byCcy[ccy]={bal:0,eur:0});x.bal+=b;x.eur+=e});
+  Object.values(byCcy).forEach(x=>{x.bal=Math.round(x.bal*100)/100;x.eur=Math.round(x.eur*100)/100});
+  H.cashSnapshots=(H.cashSnapshots||[]).filter(x=>x.month!==ym);H.cashSnapshots.push({month:ym,date,totalEUR:Math.round(tot*100)/100,byCcy,accounts:acc});
+  H.cashSnapshots.sort((a,b)=>a.month.localeCompare(b.month))}
+function cashHistory(){const S_=(S.H.cashSnapshots||[]);return S_.length?S_:null}
+function setBalance(c,bal,date){const d=date||todayISO();const ym=ymOf(d);
+  c.history=(c.history||[]).filter(h=>ymOf(h.date)!==ym);c.history.push({date:d,balance:bal});c.history.sort((a,b)=>a.date.localeCompare(b.date));if(c.history.length>240)c.history=c.history.slice(-240);
+  if(!c.updated||d>=c.updated){c.balance=bal;c.updated=d}}
+function openCashUpdate(ymIn){
+  const H=S.H,m=$('modal'),C=H.cashAccounts||[];let ym=ymIn||defaultMonth();
+  const draw=()=>{const date=[monthEnd(ym),todayISO()].sort()[0],have=(H.cashSnapshots||[]).some(x=>x.month===ym);
+  m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>Month-end balances</h2>
+  <p class="note" style="margin-top:6px">Enter each account's balance at the end of the month. Fields start with the latest balance you entered; change what moved and save. ${have?'<b>This month already has an entry – saving replaces it.</b>':''}</p>
+  <form class="form mt" id="cuf"><label style="max-width:240px">Month<input type="month" name="month" value="${ym}" max="${ymOf(todayISO())}"></label>
+    <p class="note" style="margin:0">Balances as of ${esc(date)}${date<monthEnd(ym)?' (today – month not over yet)':''}</p>
+    ${C.map((c,i)=>isDep(c.type)?'':(()=>{const pre=balAsOf(c,date);return `<label style="display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px;align-items:center;color:var(--text);font-size:13.5px">
+      <span>${esc(c.name)}<small style="display:block;color:var(--muted);font-size:11px">${esc(c.bank)} · ${esc(c.ccy||'EUR')}${(c.history||[]).some(h=>ymOf(h.date)===ym)?' · entered':''}</small></span>
+      <input type="number" step="any" inputmode="decimal" data-i="${i}" value="${pre??''}" placeholder="${esc(c.ccy||'EUR')}"></label>`})()).join('')}
+    ${C.some(c=>isDep(c.type))?'<p class="note">Fixed deposits and FCNR are added automatically at their value on that date.</p>':''}
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" type="submit">Save ${ymLabel(ym)}</button><button class="btn ghost" type="button" id="cuX">Cancel</button></div></form>`;
   m.classList.add('on');$('scrim').classList.add('on');sheetOpened();$('mx').onclick=$('cuX').onclick=closeAll;
-  $('cuf').onsubmit=async e=>{e.preventDefault();const d=e.target.date.value||todayISO();let n=0;
-    e.target.querySelectorAll('[data-i]').forEach(inp=>{const c=C[+inp.dataset.i];const v=inp.value.trim();if(v==='')return;const b=+v;if(b!==+c.balance||c.updated!==d){setBalance(c,b,d);n++}});
-    await persist();build();render();closeAll();toast(n?n+' balance'+(n>1?'s':'')+' updated':'Nothing changed')};
+  $('cuf').month.onchange=e=>{if(e.target.value){ym=e.target.value;draw()}};
+  $('cuf').onsubmit=async e=>{e.preventDefault();let n=0;
+    e.target.querySelectorAll('[data-i]').forEach(inp=>{const c=C[+inp.dataset.i];const v=inp.value.trim();if(v==='')return;setBalance(c,+v,date);n++});
+    snapshotMonth(H,ym);await persist();build();render();closeAll();toast(ymLabel(ym)+' saved · '+n+' balance'+(n===1?'':'s'))}};
+  draw();
 }
 function openCashForm(id,asType){
   const H=S.H,m=$('modal');H.cashAccounts=H.cashAccounts||[];const ex=id?H.cashAccounts.find(c=>c.id===id):null;
