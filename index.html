@@ -1111,16 +1111,17 @@ function rRisk(){
 function netMix(){const M=S.M;if(!M.cash&&!(M.gold&&M.gold.eur))return '';
   const cls_={};M.pos.forEach(p=>{const k=p.type==='Stock'?'Stocks':p.type==='ETF'?'ETFs':p.type==='ETC'?'Commodities (ETC)':p.type||'Other';cls_[k]=(cls_[k]||0)+p.value});cls_['Cash']=M.cash;if(M.gold&&M.gold.eur)cls_['Physical gold']=M.gold.eur;
   const cur={};M.pos.forEach(p=>{const c=p.ccy&&p.ccy!=='—'?p.ccy:'EUR';cur[c]=(cur[c]||0)+p.value});M.cashAcc.forEach(c=>{if(c.eur)cur[c.ccy]=(cur[c.ccy]||0)+c.eur});if(M.gold)M.gold.items.forEach(x=>{cur[x.ccy]=(cur[x.ccy]||0)+x.eur});
-  const card=(t,sub,o)=>{const e=Object.entries(o).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]),tot=e.reduce((s,x)=>s+x[1],0),mx=e[0]?e[0][1]:1;
+  const gEtc=M.pos.filter(p=>p.type==='ETC'&&/gold/i.test((p.name||'')+' '+(p.sector||''))).reduce((s,p)=>s+p.value,0),gPhy=M.gold&&M.gold.eur?M.gold.eur:0;
+  const card=(t,sub,o,foot='')=>{const e=Object.entries(o).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]),tot=e.reduce((s,x)=>s+x[1],0),mx=e[0]?e[0][1]:1;
     return `<div class="card"><div class="ch"><div><h2>${t}</h2><p>${sub}</p></div></div><div class="bars">${e.map(([k,v],i)=>{const c=i<7?`var(--s${i+1})`:'var(--faint)';
-      return `<div class="bar-row"><div class="lb"><i class="sw" style="background:${c}"></i>${esc(k)}</div><div class="track"><div class="fill" style="left:0;width:${v/mx*100}%;background:${c}"></div></div><div class="v">${fmtPu(v/tot)}<small>${kfmt(v)}</small></div></div>`}).join('')}</div></div>`};
-  return card('Net worth mix','Investments by asset class, plus cash',cls_)+card('Currency exposure incl. cash','By the currency each asset is priced or held in',cur)}
+      return `<div class="bar-row"><div class="lb"><i class="sw" style="background:${c}"></i>${esc(k)}</div><div class="track"><div class="fill" style="left:0;width:${v/mx*100}%;background:${c}"></div></div><div class="v">${fmtPu(v/tot)}<small>${kfmt(v)}</small></div></div>`}).join('')}</div>${foot}</div>`};
+  return card('Net worth mix','Everything: investments by asset class, physical gold and cash',cls_,gPhy||gEtc?`<p class="note">Gold in total: ${[gPhy?'physical '+fmtE(gPhy):'',gEtc?'gold ETC '+fmtE(gEtc):''].filter(Boolean).join(' + ')} = <b>${fmtE(gPhy+gEtc)}</b>, ${fmtPu((gPhy+gEtc)/M.total)} of net worth.</p>`:'')+card('Currency exposure incl. cash','By the currency each asset is priced or held in',cur)}
 /* ---------------- allocation */
 function rAllocation(){
   const M=S.M,el=$('pg-allocation');
   const dims=[['account','Account'],['type','Asset type'],['sector','Sector'],['region','Region'],['ccy','Currency exposure']];
   const mix=netMix();
-  el.innerHTML=`${mix?`<div class="grid g2" style="align-items:start;margin-bottom:14px">${mix}</div>`:''}<div class="grid g2" style="align-items:start">${dims.map(([k,l])=>`<div class="card"><div class="ch"><div><h2>${l}</h2><p>Value · weight · ${S.period} return</p></div>${k==='account'?periodSeg(S.period):''}</div><div class="bars" id="al-${k}"></div></div>`).join('')}
+  el.innerHTML=`${mix?`<div class="grid g2" style="align-items:start;margin-bottom:14px">${mix}</div>`:''}${mix?'<div class="eyebrow" style="margin:4px 2px 10px">Investments only · stocks, funds, ETCs and crypto (physical gold and cash are in the mix above)</div>':''}<div class="grid g2" style="align-items:start">${dims.map(([k,l])=>`<div class="card"><div class="ch"><div><h2>${l}</h2><p>Value · weight · ${S.period} return</p></div>${k==='account'?periodSeg(S.period):''}</div><div class="bars" id="al-${k}"></div></div>`).join('')}
     </div><div class="card mt"><div class="ch"><div><h2>Unrealised P/L</h2><p>Gain or loss on cost per holding</p></div></div><div class="chart" style="height:${M.pos.filter(p=>p.pl!=null&&p.value>0).length*19+60}px"><canvas id="cPL"></canvas></div></div>`;
   bindPer(el,k=>{S.period=k;save('period',k);rAllocation()});
   for(const [k] of dims){
