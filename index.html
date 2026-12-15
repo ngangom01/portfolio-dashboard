@@ -1108,10 +1108,77 @@ function momentumMap(){
 }
 
 /* ---------------- risk */
+/* ====================================================================== true performance & FIFO
+   Rebuilds each position's share count over time from its purchase lots and recorded sales.
+   Only positions whose lots minus sales match today's quantity are used ("covered").
+   Money-weighted return (XIRR) uses actual euro cash flows since the first purchase;
+   time-weighted return chain-links daily returns over the price history, ignoring when money went in or out. */
+const isDEacc=a=>a&&!/zerodha|crypto|crowdcube/i.test(a)&&(accInfo(a).ccy||'EUR')==='EUR';
+function posEvents(h){
+  const id=h.id||(h.symbol+'@'+(h.account||'Unassigned')),cc=h.priceCcy||'EUR',ev=[];
+  for(const l of h.lots||[]){const d=lotDay(h,l),e=lotEUR(h,l,l.ccy||(l.costLocal!=null?cc:'EUR'));if(d==null||!(+l.qty>0))return null;ev.push({d,q:+l.qty,eur:e,buy:true})}
+  for(const t of S.H.transactions||[])if(t.posId===id&&t.type==='sell'){const d=dayNum(Date.parse(t.date+'T12:00:00Z')/1000);ev.push({d,q:-t.qty,eur:+t.proceedsEUR||0,buy:false,t})}
+  ev.sort((a,b)=>a.d-b.d||(b.buy-a.buy));
+  const held=ev.reduce((s,e)=>s+e.q,0),now=+h.shares||0;
+  return {id,ev,ok:ev.length>0&&Math.abs(held-now)<=Math.max(1e-6,0.01*Math.max(now,1))}}
+function xirr(flows){if(flows.length<2)return null;const t0=flows[0][0],f=r=>flows.reduce((s,[d,v])=>s+v/Math.pow(1+r,(d-t0)/365.25),0);
+  let lo=-0.99,hi=10,flo=f(lo),fhi=f(hi);if(flo*fhi>0)return null;for(let i=0;i<120;i++){const m=(lo+hi)/2,fm=f(m);if(Math.abs(fm)<1e-7)return m;if(fm*flo<0){hi=m}else{lo=m;flo=fm}}return (lo+hi)/2}
+function perfModel(){
+  if(S._perf&&S._perf.ts===S.P.ts&&S._perf.n===S.H.positions.length)return S._perf;
+  const M=S.M,today=M.today,inc=[],exc=[];
+  for(const h of S.H.positions){if(h.watch||h.manual)continue;const e=posEvents(h);
+    const p=M.pos.find(x=>x.id===(h.id||(h.symbol+'@'+(h.account||'Unassigned'))))||{value:0};
+    if(e&&e.ok&&S.P.q[h.symbol])inc.push({h,p,...e});else if(!h.closed)exc.push({h,p,why:!(h.lots&&h.lots.length)?'no purchase records':!S.P.q[h.symbol]?'no price history':'purchases and sales don’t add up to today’s quantity'})}
+  // ---- money-weighted (XIRR) since the first purchase, total and per account
+  const mw=list=>{const fl=[];let val=0;for(const x of list){for(const e of x.ev)fl.push([e.d,e.buy?-(e.eur||0):(e.eur||0)]);val+=x.p.value||0}
+    if(!fl.length)return null;fl.sort((a,b)=>a[0]-b[0]);fl.push([today,val]);const inv=fl.filter(f=>f[1]<0).reduce((s,f)=>s-f[1],0),out=fl.filter(f=>f[1]>0).reduce((s,f)=>s+f[1],0);
+    return {r:xirr(fl),since:fl[0][0],in:inv,out,gain:out-inv}};
+  const accs={};inc.forEach(x=>{const a=x.h.account||'Unassigned';(accs[a]=accs[a]||[]).push(x)});
+  // ---- time-weighted, daily over the price history
+  const first=Math.min(...inc.map(x=>x.ev[0].d)),start=Math.max(first,today-1820);const days=[];for(let d=start;d<=today;d++){const wd=(d+3)%7;if(wd<5||d===today)days.push(d)}
+  const px=inc.map(x=>{const s=ser(x.h.symbol);return days.map(d=>{const v=eurAt(x.h.symbol,d);return v!=null?v:(s.d.length&&d<s.d[0]?eurAt(x.h.symbol,s.d[0]):null)})});
+  const shAt=(x,d)=>x.ev.reduce((s,e)=>e.d<=d?s+e.q:s,0);
+  let prevV=null,prevD=null;const tw=[];let idx=1;const byYear={};
+  for(let t=0;t<days.length;t++){const d=days[t];let V=0,F=0;
+    inc.forEach((x,i)=>{const sh=shAt(x,d),p=px[i][t];if(sh>1e-9&&p!=null)V+=sh*p;if(prevD!=null)for(const e of x.ev)if(e.d>prevD&&e.d<=d)F+=p!=null?e.q*p:(e.buy?(e.eur||0):-(e.eur||0))});
+    if(prevV>0){const r=(V-F)/prevV-1;if(isFinite(r)&&Math.abs(r)<0.5){idx*=1+r;const y=dateOfDay(d).getUTCFullYear();byYear[y]=(byYear[y]||1)*(1+r)}}
+    tw.push({d,v:idx,V});prevV=V;prevD=d}
+  const yrs=(today-start)/365.25,twTot=idx-1,twAnn=yrs>0.9?Math.pow(idx,1/yrs)-1:null;
+  const bAt=d=>eurAt(S.bench,d),bTot=bAt(start)&&bAt(today)?bAt(today)/bAt(start)-1:null;
+  const years=Object.keys(byYear).map(Number).sort().map(y=>{const s=Math.max(start,dayNum(Date.UTC(y,0,1)/1000)-1),e=Math.min(today,dayNum(Date.UTC(y,11,31)/1000));const b0=bAt(s),b1=bAt(e);
+    return {y,r:byYear[y]-1,b:b0&&b1?b1/b0-1:null,part:s>dayNum(Date.UTC(y,0,1)/1000)||e<dayNum(Date.UTC(y,11,31)/1000)}});
+  const covV=inc.reduce((s,x)=>s+(x.p.value||0),0);
+  S._perf={ts:S.P.ts,n:S.H.positions.length,inc,exc,all:mw(inc),acc:Object.entries(accs).map(([a,l])=>({a,...mw(l)})).filter(x=>x.r!=null).sort((a,b)=>b.r-a.r),
+    tw:{start,tot:twTot,ann:twAnn,bTot,bAnn:bTot!=null&&yrs>0.9?Math.pow(1+bTot,1/yrs)-1:null,series:tw},years,cov:M.invested?covV/M.invested:0};
+  return S._perf}
+/* FIFO basis for one sale: earliest purchases are sold first (how German banks compute tax) */
+function fifoFor(t){const h=S.H.positions.find(x=>(x.id||(x.symbol+'@'+(x.account||'Unassigned')))===t.posId);if(!h)return null;const e=posEvents(h);if(!e||!e.ok)return null;
+  const q=[];for(const ev of e.ev){if(ev.buy){q.push({q:ev.q,c:ev.eur/ev.q});continue}
+    let need=-ev.q,basis=0;while(need>1e-9&&q.length){const l=q[0],take=Math.min(l.q,need);basis+=take*l.c;l.q-=take;need-=take;if(l.q<=1e-9)q.shift()}
+    if(ev.t===t)return need>1e-6?null:{basis,pl:(+t.proceedsEUR||0)-basis}}
+  return null}
+function perfCard(){const P=perfModel(),a=P.all,t=P.tw,bn=esc(benchName());if(!a)return '';
+  const st=(l,v,sm,c='')=>`<div class="stat"><span>${l}</span><b class="num ${c}">${v}</b><small>${sm}</small></div>`;
+  const since=dateOfDay(a.since).toLocaleDateString('en-GB',{month:'short',year:'numeric'}),tws=dateOfDay(t.start).toLocaleDateString('en-GB',{month:'short',year:'numeric'});
+  return `<div class="card glow"><div class="ch"><div><h2>True performance</h2><p>From your actual purchases and sales · covers ${fmtPu(P.cov,0)} of investments (${P.inc.filter(x=>!x.h.closed).length} positions)</p></div></div>
+    <div class="stat-grid">
+      ${st('Money-weighted',fmtP(a.r,1)+' / yr',`Your return since ${since}, counting when you put money in (XIRR)`,cls(a.r))}
+      ${st('Time-weighted',fmtP(t.ann??t.tot,1)+(t.ann!=null?' / yr':''),`Since ${tws}, ignoring the timing of deposits · ${bn} ${fmtP(t.bAnn??t.bTot,1)}${t.bAnn!=null?' / yr':''}`,cls(t.ann??t.tot))}
+      ${st('Invested',fmtE(a.in),'All purchases in euros, at each purchase date')}
+      ${st('Gain',fmtSE(a.gain),`Today's value plus sale proceeds, minus purchases`,cls(a.gain))}
+    </div>
+    <div class="grid g2 mt" style="align-items:start">
+      <div><div class="eyebrow" style="margin-bottom:8px">By year · time-weighted</div><div class="mv" style="grid-template-columns:minmax(0,1fr) auto auto">
+        <div class="nm mut">Year</div><div class="r mut">You</div><div class="r mut">${bn}</div>
+        ${P.years.map(y=>`<div class="nm">${y.y}${y.part?' <span class="fnt">(part)</span>':''}</div><div class="r ${cls(y.r)}">${fmtP(y.r,1)}</div><div class="r ${cls(y.b)}">${fmtP(y.b,1)}</div>`).join('')}</div></div>
+      <div><div class="eyebrow" style="margin-bottom:8px">By account · money-weighted per year</div><div class="mv" style="grid-template-columns:minmax(0,1fr) auto">
+        ${P.acc.map(x=>`<div class="nm">${accLogo(x.a,18)}${esc(x.a)}<small>since ${dateOfDay(x.since).getUTCFullYear()} · ${fmtE(x.in)} in</small></div><div class="r ${cls(x.r)}">${fmtP(x.r,1)}</div>`).join('')}</div></div></div>
+    ${P.exc.length?`<p class="note">Not included: ${P.exc.map(x=>esc(x.h.name||x.h.symbol)).slice(0,10).join(', ')}${P.exc.length>10?' and others':''} (${esc([...new Set(P.exc.map(x=>x.why))].join('; '))}). Add their purchases with ✎ to include them.</p>`:''}
+    <p class="note">Money-weighted rewards good timing of your own deposits; time-weighted measures the investments alone and is the fair comparison with an index. Daily values use closing prices; dividends are not included.</p></div>`}
 function rRisk(){
   const M=S.M,R=M.risk,el=$('pg-risk');
   const st=(l,v,s,c='')=>`<div class="stat"><span>${l}</span><b class="num ${c}">${v}</b><small>${s}</small></div>`;
-  el.innerHTML=`<div class="card"><div class="ch"><div><h2>Risk dashboard</h2><p>Last 12 months of daily returns for today's holdings, in EUR · benchmark ${esc(benchName())}</p></div></div>
+  el.innerHTML=`${perfCard()}<div class="card mt"><div class="ch"><div><h2>Risk dashboard</h2><p>Last 12 months of daily returns for today's holdings, in EUR · benchmark ${esc(benchName())}</p></div></div>
     <div class="stat-grid">
       ${st('Volatility',fmtPu(R.annVol),'Annualised swing of daily returns')}
       ${st('Return (1Y)',fmtP(R.annRet),'Back-tested on today\'s holdings',cls(R.annRet))}
@@ -1463,25 +1530,29 @@ function rRealised(){
   const byAcc={};L.forEach(t=>{const a=byAcc[t.account]||(byAcc[t.account]={n:0,pl:0,proc:0});a.n++;a.pl+=+t.realizedEUR||0;a.proc+=+t.proceedsEUR||0});
   const pre=H.positions.filter(h=>!h.watch).reduce((s,h)=>s+(+h.realizedEUR||0),0)-sum(T,'realizedEUR');
   const allT=(H.transactions||[]).sort((a,b)=>b.date.localeCompare(a.date));
+  const FF=new Map();for(const t of T)if(isDEacc(t.account)){const f=fifoFor(t);if(f)FF.set(t,f)}
+  const ffL=L.filter(t=>FF.has(t)),ffSum=ffL.reduce((s,t)=>s+FF.get(t).pl,0),avSum=ffL.reduce((s,t)=>s+(+t.realizedEUR||0),0);
   el.innerHTML=`<div class="card glow"><div class="ch"><div><h2>Realised profit / loss</h2><p>Sales imported from broker statements and recorded with “Sell” · average-cost method · in EUR</p></div>
       <div class="seg">${[...years,'all'].map(y=>`<button data-y="${y}" class="${y===yr?'on':''}">${y==='all'?'All':y}</button>`).join('')}</div></div>
     <div class="stat-grid">
       <div class="stat"><span>Net realised ${yr==='all'?'':yr}</span><b class="num ${cls(sum(L,'realizedEUR'))}">${fmtSE(sum(L,'realizedEUR'),2)}</b><small>${L.length} sale${L.length===1?'':'s'}</small></div>
       <div class="stat"><span>Gains</span><b class="num up">${fmtSE(sum(gains,'realizedEUR'),2)}</b><small>${gains.length} winning sales</small></div>
       <div class="stat"><span>Losses</span><b class="num down">${fmtSE(sum(losses,'realizedEUR'),2)}</b><small>${losses.length} losing sales</small></div>
+      <div class="stat"><span>FIFO · German depots</span><b class="num ${cls(ffSum)}">${ffL.length?fmtSE(ffSum,2):'—'}</b><small>${ffL.length?`${ffL.length} sale${ffL.length>1?'s':''} · average cost gives ${fmtSE(avSum,2)}`:'no German-depot sales in this period'}</small></div>
       <div class="stat"><span>Sale proceeds</span><b class="num">${fmtE(sum(L,'proceedsEUR'))}</b><small>money received from the sales · tax withheld: ${sum(L,'taxEUR')?fmtE(sum(L,'taxEUR'),2):'none recorded'}</small></div>
     </div>
-    <p class="note">Older realised amounts without a date, from the Yahoo export: ${fmtSE(pre,2)} – included in the Overview total, not split by year here. Figures are for tracking – your broker's tax statement (e.g. FIFO for German depots) is what counts for tax.</p></div>
+    <p class="note">Older realised amounts without a date, from the Yahoo export: ${fmtSE(pre,2)} – included in the Overview total, not split by year here. The dashboard uses average cost; FIFO (oldest shares sold first) is how German banks calculate tax, shown for German-depot sales. Your broker's tax statement is what counts.</p></div>
   ${Object.keys(byAcc).length?`<div class="card mt"><div class="ch"><div><h2>By account</h2></div></div><div class="mv">${Object.entries(byAcc).sort((a,b)=>b[1].pl-a[1].pl).map(([a,x])=>`<div class="nm">${esc(a)}<small>${x.n} sale${x.n===1?'':'s'}</small></div><div class="r mut" style="font-weight:500">${fmtE(x.proc)}</div><div class="r ${cls(x.pl)}">${fmtSE(x.pl,2)}</div>`).join('')}</div></div>`:''}
   <div class="card mt"><div class="ch"><div><h2>Trades</h2><p>Sales and purchases you recorded · newest first · Undo restores the holding as it was</p></div></div>
     ${allT.length?`<div class="tcards">${allT.map(t=>`<div class="hcard" style="cursor:default"><div class="hc-top"><div class="hc-name">${esc(t.name||t.symbol)}<small>${esc(t.date)} · ${esc(t.account)} · ${t.type==='sell'?'Sold':'Bought'} ${fmtN(t.qty,3)} @ ${fmtC(t.price,t.ccy,2)}</small></div>
       <div class="hc-val num">${t.type==='sell'?`<b class="${cls(t.realizedEUR)}">${t.realizedEUR==null?'—':fmtSE(t.realizedEUR,2)}</b>${t.realizedLocal!=null&&t.ccy!=='EUR'?`<small class="${cls(t.realizedLocal)}">${fmtSC(t.realizedLocal,t.ccy,2)}</small>`:''}`:`<b>${fmtC(t.costLocal,t.ccy,2)}</b>`}</div></div>
-      <div class="hc-foot"><span class="tag ${t.type==='sell'?'t-warn':'t-info'}">${t.type==='sell'?'Sell':'Buy'}</span><span class="mut" style="font-size:12px;flex:1">${esc(t.note||'')}</span>${t.before?`<button class="chip" data-undo="${esc(t.id)}">Undo</button>`:`<span class="fnt" style="font-size:11px">imported</span>`}</div></div>`).join('')}</div>
-    <div class="tbl-wrap"><table class="h" style="min-width:860px"><thead><tr><th>Date</th><th>Type</th><th>Holding</th><th>Qty</th><th>Price</th><th>Amount</th><th>Realised €</th><th>Realised local</th><th></th></tr></thead><tbody>
+      <div class="hc-foot"><span class="tag ${t.type==='sell'?'t-warn':'t-info'}">${t.type==='sell'?'Sell':'Buy'}</span><span class="mut" style="font-size:12px;flex:1">${FF.has(t)?`FIFO <b class="${cls(FF.get(t).pl)}">${fmtSE(FF.get(t).pl,2)}</b> · `:''}${esc(t.note||'')}</span>${t.before?`<button class="chip" data-undo="${esc(t.id)}">Undo</button>`:`<span class="fnt" style="font-size:11px">imported</span>`}</div></div>`).join('')}</div>
+    <div class="tbl-wrap"><table class="h" style="min-width:860px"><thead><tr><th>Date</th><th>Type</th><th>Holding</th><th>Qty</th><th>Price</th><th>Amount</th><th>Realised €</th><th>FIFO €</th><th>Realised local</th><th></th></tr></thead><tbody>
     ${allT.map(t=>`<tr><td style="font-family:var(--sans)">${esc(t.date)}</td><td style="text-align:left"><span class="tag ${t.type==='sell'?'t-warn':'t-info'}">${t.type==='sell'?'Sell':'Buy'}</span></td>
       <td><span class="n">${esc(t.name||t.symbol)}</span><span class="s">${esc(t.symbol)} · ${esc(t.account)}${t.note?' · '+esc(t.note):''}</span></td>
       <td>${fmtN(t.qty,3)}</td><td>${fmtC(t.price,t.ccy,2)}</td><td>${t.type==='sell'?fmtC(t.proceeds,t.ccy,2):fmtC(t.costLocal,t.ccy,2)}</td>
       <td class="${cls(t.realizedEUR)}">${t.type==='sell'?(t.realizedEUR==null?'—':fmtSE(t.realizedEUR,2)):''}</td>
+      <td class="${FF.has(t)?cls(FF.get(t).pl):''}">${FF.has(t)?fmtSE(FF.get(t).pl,2):''}</td>
       <td class="${cls(t.realizedLocal)}">${t.type==='sell'&&t.realizedLocal!=null&&t.ccy!=='EUR'?fmtSC(t.realizedLocal,t.ccy,2):''}</td>
       <td>${t.before?`<button class="chip" data-undo="${esc(t.id)}">Undo</button>`:`<span class="fnt" style="font-size:11px">imported</span>`}</td></tr>`).join('')}</tbody></table></div>`
     :'<p class="mut">No trades recorded yet. Open a holding and tap <b>Sell</b> or <b>Buy more</b>.</p>'}</div>
