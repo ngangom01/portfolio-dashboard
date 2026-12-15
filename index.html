@@ -1829,14 +1829,16 @@ function briefing(){
   const dir=(v,up='up',down='down')=>v>=0?up:down;
   const say=[];
   say.push(`${greet}. Here is your portfolio briefing, with prices as of ${when}.`);
-  say.push(`Your net worth is ${sEur(total)}, ${weekP==null?'':`${dir(weekE)} ${sEur(weekE)}, or ${sPct(weekP)}, over the past week`}.`);
+  say.push(`Your net worth is ${sEur(total)}${weekP==null?'':Math.abs(weekP)<0.0005?', roughly unchanged over the past week':`, ${dir(weekE)} ${sEur(weekE)}, or ${sPct(weekP)}, over the past week`}.`);
   const parts=[];if(eqW.p!=null)parts.push(`stocks and funds ${dir(eqW.e,'gained','lost')} ${sPct(eqW.p)}${bW!=null?`, against ${bW>=0?'':'minus '}${sPct(bW)} for the ${bName}`:''}`);
   if(crV&&crW.p!=null)parts.push(`crypto ${dir(crW.e,'rose','fell')} ${sPct(crW.p)}`);if(g&&gW.p!=null)parts.push(`gold ${dir(gW.e,'rose','fell')} ${sPct(gW.p)}`);
   if(parts.length)say.push(parts.join('; ').replace(/^./,c=>c.toUpperCase())+'.');
-  if(dayP!=null&&Math.abs(dayE)>=1)say.push(`Today you are ${dir(dayE)} ${sPct(dayP)}.`);
+  if(dayP!=null&&Math.abs(dayP)>=0.0005)say.push(`Today you are ${dir(dayE)} ${sPct(dayP)}.`);
   if(best[0]&&best[0].pct>0)say.push(`Best this week: ${best[0].name}, up ${sPct(best[0].pct)}${best[1]&&best[1].pct>0?`, then ${best[1].name}, up ${sPct(best[1].pct)}`:''}.`);
   if(worst[0]&&worst[0].pct<0)say.push(`Weakest: ${worst[0].name}, down ${sPct(worst[0].pct)}${worst[1]&&worst[1].pct<0?`, and ${worst[1].name}, down ${sPct(worst[1].pct)}`:''}.`);
-  const cross=sig.filter(x=>/cross/.test(x.signal));if(cross.length)say.push(cross.map(x=>`${x.name} just formed a ${x.signal.toLowerCase()}`).join('. ')+'.');
+  const andList=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a.at(-1);
+  for(const k of ['Golden cross','Death cross']){const n=sig.filter(x=>x.signal===k).map(x=>x.name);
+    if(n.length)say.push(`${k==='Golden cross'?'A golden cross, a bullish trend signal,':'A death cross, a bearish trend signal,'} just formed on ${andList(n)}.`)}
   const heads=[];deps.forEach(d=>heads.push(d.matured?`your ${d.name} deposit has matured`:`your ${d.name} deposit matures in ${d.days} day${d.days===1?'':'s'}`));
   if(dueName)heads.push(`the ${dueName} cash entry is due`);
   if(heads.length)say.push('Heads up: '+heads.join(', and ')+'.');
