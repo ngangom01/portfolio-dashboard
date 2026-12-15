@@ -1261,7 +1261,7 @@ function rRealised(){
   const byAcc={};L.forEach(t=>{const a=byAcc[t.account]||(byAcc[t.account]={n:0,pl:0,proc:0});a.n++;a.pl+=+t.realizedEUR||0;a.proc+=+t.proceedsEUR||0});
   const pre=H.positions.filter(h=>!h.watch).reduce((s,h)=>s+(+h.realizedEUR||0),0)-sum(T,'realizedEUR');
   const allT=(H.transactions||[]).sort((a,b)=>b.date.localeCompare(a.date));
-  el.innerHTML=`<div class="card glow"><div class="ch"><div><h2>Realised profit / loss</h2><p>From sales you record with “Sell” · average-cost method · in EUR</p></div>
+  el.innerHTML=`<div class="card glow"><div class="ch"><div><h2>Realised profit / loss</h2><p>Sales imported from broker statements and recorded with “Sell” · average-cost method · in EUR</p></div>
       <div class="seg">${[...years,'all'].map(y=>`<button data-y="${y}" class="${y===yr?'on':''}">${y==='all'?'All':y}</button>`).join('')}</div></div>
     <div class="stat-grid">
       <div class="stat"><span>Net realised ${yr==='all'?'':yr}</span><b class="num ${cls(sum(L,'realizedEUR'))}">${fmtSE(sum(L,'realizedEUR'),2)}</b><small>${L.length} sale${L.length===1?'':'s'}</small></div>
@@ -1269,7 +1269,7 @@ function rRealised(){
       <div class="stat"><span>Losses</span><b class="num down">${fmtSE(sum(losses,'realizedEUR'),2)}</b><small>${losses.length} losing sales</small></div>
       <div class="stat"><span>Proceeds · tax withheld</span><b class="num">${fmtE(sum(L,'proceedsEUR'))}</b><small>tax ${fmtE(sum(L,'taxEUR'),2)} · fees in trade currency</small></div>
     </div>
-    <p class="note">Before you started recording sales, the Yahoo export carried ${fmtSE(pre,2)} of realised P/L; it is included in the Overview total but has no dates, so it isn't split by year here. Figures are for tracking – your broker's tax statement (e.g. FIFO for German depots) is what counts for tax.</p></div>
+    <p class="note">Older realised amounts without a date, from the Yahoo export: ${fmtSE(pre,2)} – included in the Overview total, not split by year here. Figures are for tracking – your broker's tax statement (e.g. FIFO for German depots) is what counts for tax.</p></div>
   ${Object.keys(byAcc).length?`<div class="card mt"><div class="ch"><div><h2>By account</h2></div></div><div class="mv">${Object.entries(byAcc).sort((a,b)=>b[1].pl-a[1].pl).map(([a,x])=>`<div class="nm">${esc(a)}<small>${x.n} sale${x.n===1?'':'s'}</small></div><div class="r mut" style="font-weight:500">${fmtE(x.proc)}</div><div class="r ${cls(x.pl)}">${fmtSE(x.pl,2)}</div>`).join('')}</div></div>`:''}
   <div class="card mt"><div class="ch"><div><h2>Trades</h2><p>Sales and purchases you recorded · newest first · Undo restores the holding as it was</p></div></div>
     ${allT.length?`<div class="tcards">${allT.map(t=>`<div class="hcard" style="cursor:default"><div class="hc-top"><div class="hc-name">${esc(t.name||t.symbol)}<small>${esc(t.date)} · ${esc(t.account)} · ${t.type==='sell'?'Sold':'Bought'} ${fmtN(t.qty,3)} @ ${fmtC(t.price,t.ccy,2)}</small></div>
