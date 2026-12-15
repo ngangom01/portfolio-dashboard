@@ -803,6 +803,7 @@ function rOverview(){
       <span>${k}</span><b class="${cls(r.p)}">${fmtP(r.p)}</b><small class="${cls(r.e)} num">${r.e==null?'':kfmt(r.e)}</small><small class="vs">${b==null?'':'Index '+fmtP(b)}</small></div>`}).join('')}</div>
   </div>
 
+  ${benchCard()}
   ${nwCard()}
   <div class="grid g-main mt">
     <div class="card">
@@ -867,6 +868,19 @@ function whyText(p,t){switch(t){
   case 'Leader':return `Momentum score ${p.score}, above its 200-day average`;
   case 'Laggard':return `Momentum score ${p.score}, below its 200-day average, 3M ${fmtP(p.ret['3M'])}`;
   default:return ''}}
+/* ---------------- fair benchmarks: each part of the portfolio against the index it should beat */
+function benchCard(){const M=S.M,per=S.period;
+  const sumR=L=>{let a=0,b=0;L.forEach(p=>{const r=p.ret[per];if(r!=null&&p.value){a+=p.value;b+=p.value/(1+r)}});return b?{p:a/b-1,e:a-b,v:a}:null};
+  const bR=sym=>{const q=S.P.q[sym];if(!q)return null;if(per==='1D')return q.pc?(q.p/fxNow(q.cur))/(q.pc/fxPrev(q.cur))-1:null;const e=eurAt(sym,startDay(per,M.today));return e?(q.p/fxNow(q.cur))/e-1:null};
+  const ok=M.ok.filter(p=>!p.manual),isC=p=>p.type==='Crypto',isIN=p=>p.ccy==='INR';
+  const segs=[['India',ok.filter(p=>!isC(p)&&isIN(p)),'^NSEI','Nifty 50'],['Other stocks',ok.filter(p=>!isC(p)&&!isIN(p)),S.bench,benchName()],['Crypto',ok.filter(isC),'BTC-EUR','Bitcoin'],['All',ok,S.bench,benchName()]]
+    .map(([l,L,sym,bn])=>({l,r:L.length?sumR(L):null,b:bR(sym),bn,n:L.length})).filter(x=>x.r&&x.b!=null);
+  if(segs.length<2)return '';
+  return `<div class="card mt"><div class="ch"><div><h2>Against the right benchmark</h2><p>${per} (the period chosen above) · each part against the index it competes with, all in euros</p></div></div>
+    <div class="mv" style="grid-template-columns:minmax(0,1fr) auto auto auto">
+      <div class="nm mut">Part</div><div class="r mut">You</div><div class="r mut">Benchmark</div><div class="r mut">Difference</div>
+      ${segs.map(x=>{const d=x.r.p-x.b;return `<div class="nm" style="white-space:normal">${esc(x.l)}<small style="display:block">${x.n} · ${kfmt(x.r.v)}</small></div><div class="r ${cls(x.r.p)}">${fmtP(x.r.p,1)}</div><div class="r">${fmtP(x.b,1)}<small class="mut" style="display:block;font-size:11px">${esc(x.bn)}</small></div><div class="r ${cls(d)}"><b>${d>=0?'+':'−'}${fmtN(Math.abs(d)*100,1)} pts</b></div>`}).join('')}
+    </div><p class="note">Returns are for the holdings you own today over the whole period. Bitcoin needs BTC-EUR, which your crypto list includes.</p></div>`}
 /* ---------------- net-worth history: one point per day, recorded by the briefing job in the private repo */
 const NW={points:null,err:''};const nwD=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'2-digit'});S.nwR=load('nwR','3M');
 async function loadNW(){if(!(S.sync&&S.sync.token))return;
