@@ -1157,6 +1157,44 @@ function fifoFor(t){const h=S.H.positions.find(x=>(x.id||(x.symbol+'@'+(x.accoun
     let need=-ev.q,basis=0;while(need>1e-9&&q.length){const l=q[0],take=Math.min(l.q,need);basis+=take*l.c;l.q-=take;need-=take;if(l.q<=1e-9)q.shift()}
     if(ev.t===t)return need>1e-6?null:{basis,pl:(+t.proceedsEUR||0)-basis}}
   return null}
+/* ====================================================================== dividends
+   Gross dividends from Yahoo's ex-dividend history × the shares you held on each ex-date (rebuilt from purchases and sales;
+   positions without purchase records count today's quantity from their buy date). Withholding tax is not deducted. */
+function divModel(){
+  if(S._div&&S._div.ts===S.P.ts&&S._div.n===S.H.positions.length)return S._div;
+  const M=S.M,today=M.today,rows=[],byYear={},up=[];
+  for(const h of S.H.positions){if(h.watch||h.manual)continue;const q=S.P.q[h.symbol];if(!q||!q.dv||!q.dv.length)continue;
+    const e=posEvents(h),bd=h.buyDate?dayNum(Date.parse(h.buyDate+'T12:00:00Z')/1000):null;
+    const shAt=d=>e&&e.ok?e.ev.reduce((s,x)=>x.d<=d?s+x.q:s,0):(bd!=null&&d>=bd?(+h.shares||0):0);
+    let tot=0,ttm=0,ttmPS=0;const got=[];
+    for(const [d,a] of q.dv){const f=fxAt(q.cur,d)||fxNow(q.cur),sh=shAt(d-1);if(d>today-365)ttmPS+=a/(fxNow(q.cur)||1);if(!(sh>0)||!f)continue;
+      const eur=sh*a/f;tot+=eur;if(d>today-365)ttm+=eur;const y=dateOfDay(d).getUTCFullYear();byYear[y]=(byYear[y]||0)+eur;got.push([d,eur])}
+    const p=M.pos.find(x=>x.id===(h.id||(h.symbol+'@'+(h.account||'Unassigned'))));
+    if(tot>0||(p&&ttmPS>0))rows.push({h,p,name:short(h.name||q.n||h.symbol),acc:h.account,tot,ttm,yld:p&&p.pxE?ttmPS/p.pxE:null,yoc:p&&p.cost&&p.shares?ttmPS*p.shares/p.cost:null,closed:!!h.closed});
+    // next payout: last ex-date + the usual gap between payouts
+    if(p&&p.shares>0&&q.dv.length>=2){const ds=q.dv.map(x=>x[0]),gaps=ds.slice(1).map((d,i)=>d-ds[i]).filter(g=>g>20).sort((a,b)=>a-b);
+      if(gaps.length){const g=gaps[Math.floor(gaps.length/2)];let nx=ds.at(-1)+g;while(nx<today-5)nx+=g;
+        if(nx<=today+120)up.push({name:short(h.name||q.n),acc:h.account,d:nx,eur:p.shares*q.dv.at(-1)[1]/(fxNow(q.cur)||1),every:g})}}}
+  const inv=M.invested||0,ttm=rows.reduce((s,r)=>s+r.ttm,0),fwd=rows.filter(r=>!r.closed&&r.yld&&r.p).reduce((s,r)=>s+r.yld*r.p.value,0);
+  S._div={ts:S.P.ts,n:S.H.positions.length,rows:rows.sort((a,b)=>b.ttm-a.ttm||b.tot-a.tot),byYear,ttm,fwd,yld:inv?fwd/inv:0,up:up.sort((a,b)=>a.d-b.d),ytd:byYear[dateOfDay(today).getUTCFullYear()]||0};
+  return S._div}
+function divCard(){const D=divModel();if(!D.rows.length)return `<div class="card mt"><div class="ch"><div><h2>Dividends</h2><p>No dividend history yet – it fills in after the next full price update (within a day).</p></div></div></div>`;
+  const st=(l,v,sm,c='')=>`<div class="stat"><span>${l}</span><b class="num ${c}">${v}</b><small>${sm}</small></div>`;
+  const yrs=Object.keys(D.byYear).sort(),mx=Math.max(...yrs.map(y=>D.byYear[y]));
+  return `<div class="card mt"><div class="ch"><div><h2>Dividends</h2><p>Gross, before withholding tax · from public ex-dividend data and your share counts</p></div></div>
+    <div class="stat-grid">
+      ${st('Last 12 months',fmtE(D.ttm,0),'Received, estimated','up')}
+      ${st(String(dateOfDay(S.M.today).getUTCFullYear()),fmtE(D.ytd,0),'This calendar year')}
+      ${st('Yearly at today’s rates',fmtE(D.fwd,0),'If current payouts continue')}
+      ${st('Dividend yield',fmtPu(D.yld,2),'On today’s investment value')}
+    </div>
+    <div class="grid g2 mt" style="align-items:start">
+      <div><div class="eyebrow" style="margin-bottom:8px">By year</div><div class="bars">${yrs.map(y=>`<div class="bar-row"><div class="lb">${y}</div><div class="track"><div class="fill" style="left:0;width:${D.byYear[y]/mx*100}%;background:var(--up)"></div></div><div class="v">${fmtE(D.byYear[y],0)}</div></div>`).join('')}</div>
+        ${D.up.length?`<div class="eyebrow" style="margin:16px 0 8px">Expected next · based on the usual rhythm</div><div class="mv" style="grid-template-columns:minmax(0,1fr) auto">${D.up.slice(0,8).map(u=>`<div class="nm">${esc(u.name)}<small>around ${dateOfDay(u.d).toLocaleDateString('en-GB',{day:'numeric',month:'short'})} · ${u.every>300?'yearly':u.every>150?'half-yearly':u.every>70?'quarterly':'monthly'}</small></div><div class="r up">≈ ${fmtE(u.eur,0)}</div>`).join('')}</div>`:''}</div>
+      <div><div class="eyebrow" style="margin-bottom:8px">Payers · last 12 months</div><div class="mv" style="grid-template-columns:minmax(0,1fr) auto auto">
+        <div class="nm mut">Holding</div><div class="r mut">12 mo</div><div class="r mut">Yield</div>
+        ${D.rows.filter(r=>!r.closed&&(r.ttm>0.5||r.yld>0)).slice(0,12).map(r=>`<div class="nm">${esc(r.name)}<small>${esc(r.acc)}${r.yoc?` · ${fmtPu(r.yoc,1)} on cost`:''}</small></div><div class="r">${fmtE(r.ttm,0)}</div><div class="r">${r.yld!=null?fmtPu(r.yld,1):'—'}</div>`).join('')}</div></div></div>
+    <p class="note">Accumulating funds reinvest internally and show no payouts. Indian and US dividends are converted at the rate on the ex-date. Actual amounts after tax are on your broker statements.</p></div>`}
 function perfCard(){const P=perfModel(),a=P.all,t=P.tw,bn=esc(benchName());if(!a)return '';
   const st=(l,v,sm,c='')=>`<div class="stat"><span>${l}</span><b class="num ${c}">${v}</b><small>${sm}</small></div>`;
   const since=dateOfDay(a.since).toLocaleDateString('en-GB',{month:'short',year:'numeric'}),tws=dateOfDay(t.start).toLocaleDateString('en-GB',{month:'short',year:'numeric'});
@@ -1542,6 +1580,7 @@ function rRealised(){
       <div class="stat"><span>Sale proceeds</span><b class="num">${fmtE(sum(L,'proceedsEUR'))}</b><small>money received from the sales · tax withheld: ${sum(L,'taxEUR')?fmtE(sum(L,'taxEUR'),2):'none recorded'}</small></div>
     </div>
     <p class="note">Older realised amounts without a date, from the Yahoo export: ${fmtSE(pre,2)} – included in the Overview total, not split by year here. The dashboard uses average cost; FIFO (oldest shares sold first) is how German banks calculate tax, shown for German-depot sales. Your broker's tax statement is what counts.</p></div>
+  ${divCard()}
   ${Object.keys(byAcc).length?`<div class="card mt"><div class="ch"><div><h2>By account</h2></div></div><div class="mv">${Object.entries(byAcc).sort((a,b)=>b[1].pl-a[1].pl).map(([a,x])=>`<div class="nm">${esc(a)}<small>${x.n} sale${x.n===1?'':'s'}</small></div><div class="r mut" style="font-weight:500">${fmtE(x.proc)}</div><div class="r ${cls(x.pl)}">${fmtSE(x.pl,2)}</div>`).join('')}</div></div>`:''}
   <div class="card mt"><div class="ch"><div><h2>Trades</h2><p>Sales and purchases you recorded · newest first · Undo restores the holding as it was</p></div></div>
     ${allT.length?`<div class="tcards">${allT.map(t=>`<div class="hcard" style="cursor:default"><div class="hc-top"><div class="hc-name">${esc(t.name||t.symbol)}<small>${esc(t.date)} · ${esc(t.account)} · ${t.type==='sell'?'Sold':'Bought'} ${fmtN(t.qty,3)} @ ${fmtC(t.price,t.ccy,2)}</small></div>

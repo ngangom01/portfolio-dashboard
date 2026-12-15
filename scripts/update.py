@@ -60,13 +60,14 @@ def crumb():
     return _crumb
 
 
-def chart(sym, rng, interval):
+def chart(sym, rng, interval, events=False):
     last = None
     for attempt, host in enumerate(("query2", "query1", "query2")):
         try:
             c = crumb()
             url = (f"https://{host}.finance.yahoo.com/v8/finance/chart/{urllib.request.quote(sym)}"
                    f"?range={rng}&interval={interval}&includePrePost=false"
+                   + ("&events=div" if events else "")
                    + (f"&crumb={urllib.request.quote(c)}" if c else ""))
             return json.loads(get(url))["chart"]["result"][0]
         except Exception as e:
@@ -148,7 +149,7 @@ def previous():
 def build_symbol(sym, old, full):
     o = {}
     days = {} if full else unpack(old)
-    res = chart(sym, "5y" if full or not days else "1mo", "1d")
+    res = chart(sym, "5y" if full or not days else "1mo", "1d", events=True)
     m = res["meta"]
     fresh = daily_points(res)
     ccy = m.get("currency") or "EUR"
@@ -177,6 +178,13 @@ def build_symbol(sym, old, full):
               "h52": sig((m.get("fiftyTwoWeekHigh") or 0) / div) or None,
               "l52": sig((m.get("fiftyTwoWeekLow") or 0) / div) or None})
     o.update(pack({k: sig(v) for k, v in days.items()}))
+    # dividends per share (ex-date day, amount in the trading currency); merged with what earlier runs kept
+    dv = {d: a for d, a in ((old or {}).get("dv") or [])} if not full else {}
+    for e in ((res.get("events") or {}).get("dividends") or {}).values():
+        if e.get("amount") and e.get("date"):
+            dv[day_of(e["date"], off)] = sig(e["amount"] / div)
+    if dv:
+        o["dv"] = [[d, dv[d]] for d in sorted(dv) if d >= cut]
     # intraday
     try:
         r2 = chart(sym, "5d", "15m")
