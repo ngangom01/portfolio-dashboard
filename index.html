@@ -165,6 +165,9 @@ body[data-theme=aurum] .hero .big{background:linear-gradient(180deg,var(--gold2)
 body.priv .hero .big,body.priv .hero .chg,body.priv .hero .kpi b,body.priv .hero .kpi small,body.priv .hero .nwleg b,body.priv .hero .nwleg small,
 body.priv .htot,body.priv tr.tot td{filter:blur(9px);user-select:none;-webkit-user-select:none;transition:filter .25s}
 body.priv .hero .big:active,body.priv .hero .kpi:active b,body.priv .hero .kpi:active small,body.priv .htot:active{filter:none}
+#lock{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:20px;background:var(--bg)}
+.lockbox{max-width:380px;width:100%;text-align:center}.lockbox img{border-radius:14px;margin-bottom:8px}
+body.locked #app,body.locked .bnav{visibility:hidden}
 .hline{font-size:13px;margin:-4px 0 12px;color:var(--muted);line-height:1.45}.hline b{font-weight:700}
 .health ul{list-style:none;display:grid;gap:7px;font-size:13px;flex:1;min-width:0}
 .health li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed var(--line2);padding-bottom:5px}
@@ -689,21 +692,131 @@ async function gh(path,opt={}){
   if(!r.ok)throw new Error('GitHub '+r.status);return r.json();
 }
 const b64e=s=>btoa(unescape(encodeURIComponent(s))),b64d=s=>decodeURIComponent(escape(atob(s.replace(/\s/g,''))));
+/* ====================================================================== vault · Face ID / fingerprint encryption
+   Your holdings are encrypted in the browser with a random data key (AES-256-GCM) before they go to GitHub.
+   The data key is stored only "wrapped" (itself encrypted) next to the data, once per unlock method:
+   · passkey: a key the browser derives from your passkey (WebAuthn PRF) – released only by Face ID, fingerprint or device PIN
+   · recovery code: 24 characters you keep offline (PBKDF2, 600 000 rounds)
+   A copy of the data key goes into a GitHub secret so the briefing job can read the data on GitHub's servers. */
+const V={dk:null,raw:null,env:null};
+const ENC='enc-v1',isEnv=x=>!!(x&&x.nexus===ENC);
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+const toB64=b=>{const a=new Uint8Array(b);let s='';for(let i=0;i<a.length;i+=0x8000)s+=String.fromCharCode.apply(null,a.subarray(i,i+0x8000));return btoa(s)};
+const fromB64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const toB64u=b=>toB64(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const fromB64u=s=>fromB64(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4));
+const TE=new TextEncoder(),TD=new TextDecoder();
+const RC_ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const normCode=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+function newRecoveryCode(){const r=rnd(24);let s='';for(const b of r)s+=RC_ALPHA[b&31];return s.match(/.{4}/g).join('-')}
+const aesKey=raw=>crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+async function kekFromPrf(prf,salt){const k=await crypto.subtle.importKey('raw',prf,'HKDF',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt,info:TE.encode('nexus-kek-v1')},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function kekFromCode(code,salt,iter){const k=await crypto.subtle.importKey('raw',TE.encode(normCode(code)),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:iter},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function wrapDK(kek,raw){const iv=rnd(12);return {iv:toB64(iv),wk:toB64(await crypto.subtle.encrypt({name:'AES-GCM',iv},kek,raw))}}
+async function unwrapDK(kek,e){return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(e.iv)},kek,fromB64(e.wk)))}
+async function seal(obj,keys){const iv=rnd(12),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},V.dk,TE.encode(JSON.stringify(obj)));
+  return {nexus:ENC,alg:'AES-256-GCM',iv:toB64(iv),ct:toB64(ct),keys:keys||[],updated:new Date().toISOString()}}
+async function unseal(env){return JSON.parse(TD.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(env.iv)},V.dk,fromB64(env.ct))))}
+async function useRaw(raw){V.raw=raw;V.dk=await aesKey(raw)}
+const hasWebAuthn=()=>!!(window.PublicKeyCredential&&navigator.credentials&&window.isSecureContext);
+const deviceLabel=()=>/iPhone/.test(navigator.userAgent)?'iPhone':/iPad/.test(navigator.userAgent)?'iPad':/Android/.test(navigator.userAgent)?(/Pixel/.test(navigator.userAgent)?'Pixel':'Android'):/Mac/.test(navigator.userAgent)?'Mac':/Windows/.test(navigator.userAgent)?'Windows PC':'This device';
+/* passkey with the PRF extension: the same salt always yields the same 32-byte secret, only after Face ID / fingerprint / PIN */
+async function pkGet(entries){const by={};entries.forEach(e=>by[e.cred]={first:fromB64(e.salt)});
+  const a=await navigator.credentials.get({publicKey:{challenge:rnd(32),rpId:location.hostname,userVerification:'required',timeout:120000,
+    allowCredentials:entries.map(e=>({type:'public-key',id:fromB64u(e.cred)})),extensions:{prf:{evalByCredential:by}}}});
+  const r=a.getClientExtensionResults();if(!r.prf||!r.prf.results||!r.prf.results.first)throw new Error('noprf');
+  return {cred:toB64u(a.rawId),prf:new Uint8Array(r.prf.results.first)}}
+async function pkCreate(){const salt=rnd(32);
+  const c=await navigator.credentials.create({publicKey:{rp:{name:'Nexus Portfolio',id:location.hostname},user:{id:rnd(16),name:'Nexus Portfolio · '+deviceLabel(),displayName:'Nexus Portfolio'},
+    challenge:rnd(32),pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],timeout:120000,
+    authenticatorSelection:{residentKey:'required',requireResidentKey:true,userVerification:'required'},extensions:{prf:{eval:{first:salt}}}}});
+  const ext=c.getClientExtensionResults();if(!ext.prf||ext.prf.enabled===false)throw new Error('noprf');
+  const e={cred:toB64u(c.rawId),salt:toB64(salt)};let prf=ext.prf.results&&ext.prf.results.first;
+  if(!prf)prf=(await pkGet([e])).prf;  // some browsers only return the secret on sign-in
+  return {...e,prf:new Uint8Array(prf)}}
+async function addPasskeyEntry(keys){const p=await pkCreate();const kek=await kekFromPrf(p.prf,fromB64(p.salt));
+  keys.push({type:'passkey',cred:p.cred,salt:p.salt,...await wrapDK(kek,V.raw),label:deviceLabel(),added:todayISO()});return keys}
+async function recoveryEntry(code){const salt=rnd(16),iter=600000,kek=await kekFromCode(code,salt,iter);return {type:'recovery',salt:toB64(salt),iter,...await wrapDK(kek,V.raw),added:todayISO()}}
+async function unlockWithPasskey(env){const pk=env.keys.filter(k=>k.type==='passkey');if(!pk.length)throw new Error('nopasskey');
+  const r=await pkGet(pk);const e=pk.find(k=>k.cred===r.cred);if(!e)throw new Error('unknown passkey');
+  await useRaw(await unwrapDK(await kekFromPrf(r.prf,fromB64(e.salt)),e))}
+async function unlockWithCode(env,code){const e=env.keys.find(k=>k.type==='recovery');if(!e)throw new Error('norecovery');
+  await useRaw(await unwrapDK(await kekFromCode(code,fromB64(e.salt),e.iter),e))}
+/* text in → holdings out (plain or encrypted); holdings in → what goes to GitHub and this device */
+async function ingest(obj){if(isEnv(obj)){V.env=obj;if(!V.dk)return null;return unseal(obj)}V.env=null;return obj}
+async function outbound(){return V.env?seal(S.H,V.env.keys):S.H}
+async function storeLocal(){try{save('holdings',await outbound())}catch(e){}}
+/* lock screen */
+function lockScreen(){return new Promise(res=>{const env=V.env,pk=env.keys.some(k=>k.type==='passkey')&&hasWebAuthn();
+  const el=document.createElement('div');el.id='lock';el.innerHTML=`<div class="lockbox card glow">
+    <img src="icon.svg" width="54" height="54" alt=""><h2>Portfolio locked</h2><p class="mut">Your data is encrypted. ${pk?'Unlock with Face ID, Touch ID, fingerprint or your device PIN.':'Unlock with your recovery code.'}</p>
+    ${pk?`<button class="btn" id="lkPk" style="width:100%;margin-top:10px">Unlock</button>`:''}
+    <details ${pk?'':'open'} style="margin-top:14px"><summary class="mut" style="cursor:pointer">Use recovery code</summary>
+      <form id="lkF" class="form" style="margin-top:10px"><input type="text" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"><button class="btn ghost" type="submit">Unlock with code</button></form></details>
+    <p class="note" id="lkMsg" style="min-height:1.2em"></p></div>`;document.body.appendChild(el);document.body.classList.add('locked');
+  const done=()=>{el.remove();document.body.classList.remove('locked');res()},msg=t=>{$('lkMsg').textContent=t};
+  if($('lkPk'))$('lkPk').onclick=async()=>{msg('');try{await unlockWithPasskey(env);done()}catch(e){msg(e.name==='NotAllowedError'?'Cancelled – tap Unlock to try again.':e.message==='noprf'?'This browser can’t unlock with a passkey yet – use your recovery code.':'Couldn’t unlock with this passkey ('+(e.message||e.name)+').')}};
+  $('lkF').onsubmit=async e=>{e.preventDefault();msg('Checking…');try{await unlockWithCode(env,e.target.code.value);done()}catch(err){msg('That code didn’t work. Check it and try again.')}}})}
+/* lock again after 10 minutes in the background */
+let hiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(V.env&&hiddenAt&&Date.now()-hiddenAt>10*60*1000)location.reload()});
+
+/* ---- settings: security */
+function vaultCard(){const on=!!V.env,keys=on?V.env.keys:[],pks=keys.filter(k=>k.type==='passkey');
+  return `<div class="card"><h2 style="margin-bottom:6px">Encryption</h2>${on?`<p class="mut" style="font-size:13px;margin:0 0 10px">On · your holdings are stored encrypted on GitHub and on this device.</p>
+    <div class="mv" style="grid-template-columns:minmax(0,1fr) auto">${pks.map(k=>`<div class="nm">Passkey · ${esc(k.label||'device')}<small>added ${esc(k.added||'')}</small></div><div class="r"><button class="chip" data-vrm="${esc(k.cred)}">Remove</button></div>`).join('')}
+      <div class="nm">Recovery code<small>added ${esc((keys.find(k=>k.type==='recovery')||{}).added||'')}</small></div><div class="r"><button class="chip" id="vNewCode">Replace</button></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${hasWebAuthn()?'<button class="btn" id="vAddPk">Add Face ID / fingerprint on this device</button>':''}<button class="btn ghost" id="vSrv">Key for GitHub secret</button><button class="btn danger" id="vOff">Turn off</button></div>`
+  :`<p class="mut" style="font-size:13px;margin:0 0 10px">Encrypt your holdings before they leave this device, unlocked with Face ID, Touch ID or fingerprint. GitHub then only stores scrambled data. You'll also get a recovery code to keep offline.</p>
+    <button class="btn" id="vOn" ${S.sync&&S.sync.token?'':'disabled'}>Turn on encryption</button>${S.sync&&S.sync.token?'':'<p class="note">Connect your private repo first.</p>'}`}</div>`}
+function bindVault(){
+  if($('vOn'))$('vOn').onclick=vaultEnable;
+  if($('vAddPk'))$('vAddPk').onclick=async()=>{try{const keys=JSON.parse(JSON.stringify(V.env.keys));await addPasskeyEntry(keys);V.env.keys=keys;await persist();toast('Face ID / fingerprint added for '+deviceLabel());closeAll();setTimeout(openSettings,60)}catch(e){toast(e.message==='noprf'?'This browser can’t use passkeys for encryption':'Not added ('+(e.message||e.name)+')')}};
+  document.querySelectorAll('[data-vrm]').forEach(b=>b.onclick=async()=>{if(!confirm('Remove this passkey? You can still unlock with your recovery code and other devices.'))return;V.env.keys=V.env.keys.filter(k=>k.cred!==b.dataset.vrm);await persist();closeAll();setTimeout(openSettings,60)});
+  if($('vNewCode'))$('vNewCode').onclick=async()=>{const code=newRecoveryCode();const e=await recoveryEntry(code);vaultSheet({title:'New recovery code',code,
+    note:'The old code stops working once you save.',btn:'Save new code',go:async()=>{V.env.keys=V.env.keys.filter(k=>k.type!=='recovery').concat(e);await persist()}})};
+  if($('vSrv'))$('vSrv').onclick=()=>vaultSheet({title:'Key for the briefing job',srv:true,btn:'Done',go:async()=>{}});
+  if($('vOff'))$('vOff').onclick=async()=>{if(!confirm('Turn off encryption? Your holdings will be stored readable on GitHub again.'))return;V.env=null;await persist();toast('Encryption turned off');closeAll()};
+}
+async function vaultEnable(){
+  const H0=S.H;await useRaw(rnd(32));const keys=[];let pk='';
+  if(hasWebAuthn()){try{await addPasskeyEntry(keys);pk='ok'}catch(e){pk=e.name==='NotAllowedError'?'cancelled':e.message==='noprf'?'unsupported':'failed: '+(e.message||e.name)}}else pk='unsupported';
+  const code=newRecoveryCode();keys.push(await recoveryEntry(code));
+  vaultSheet({title:'Turn on encryption',code,srv:true,pk,btn:'Encrypt my data now',go:async()=>{V.env={keys};const ok=await persist();if(ok===false){V.env=null;V.dk=V.raw=null;S.H=H0;throw new Error('save')}},
+    cancel:()=>{V.dk=V.raw=null}})}
+function vaultSheet(o){const m=$('modal');const key=o.srv?toB64(V.raw):'';
+  m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>${esc(o.title)}</h2>
+    ${o.pk?`<p class="note" style="margin-top:8px">${o.pk==='ok'?'✓ Face ID / fingerprint set up for '+esc(deviceLabel())+'.':o.pk==='cancelled'?'Passkey skipped. You can add one later in Settings.':'This browser can’t unlock with a passkey ('+esc(o.pk)+'). You’ll unlock with the recovery code here; add Face ID later from your iPhone.'}</p>`:''}
+    ${o.code?`<div class="card mt"><div class="eyebrow">Recovery code · write it down or keep it in your password manager</div>
+      <div class="num" style="font-size:21px;letter-spacing:.06em;margin:10px 0;word-break:break-all;user-select:all">${o.code}</div>
+      <button class="chip" id="vcCopy">Copy</button><p class="note">If you lose all your devices, this is the only way back in. Nobody can reset it – not GitHub, not me.</p></div>`:''}
+    ${o.srv?`<div class="card mt"><div class="eyebrow">Key for the briefing job</div><p class="note" style="margin:6px 0">So JARVIS and the email briefing keep working: in GitHub open <b>portfolio-data → Settings → Secrets and variables → Actions → New repository secret</b>, name it <b>NEXUS_DATA_KEY</b> and paste this value.</p>
+      <div class="num" style="font-size:13px;word-break:break-all;user-select:all;opacity:.85">${key}</div><button class="chip" id="vkCopy" style="margin-top:8px">Copy key</button></div>`:''}
+    ${o.code?`<label class="mt" style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="vAck"> I've saved the recovery code somewhere safe</label>`:''}
+    ${o.note?`<p class="note">${esc(o.note)}</p>`:''}
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn" id="vGo" ${o.code?'disabled':''}>${esc(o.btn)}</button><button class="btn ghost" id="vCancel">Cancel</button></div>`;
+  m.classList.add('on');$('scrim').classList.add('on');sheetOpened();
+  const cancel=()=>{if(o.cancel)o.cancel();closeAll()};$('mx').onclick=cancel;$('vCancel').onclick=cancel;
+  const cp=(t,b)=>{navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>{b.textContent='Copied ✓'},()=>{})};
+  if($('vcCopy'))$('vcCopy').onclick=e=>cp(o.code,e.target);if($('vkCopy'))$('vkCopy').onclick=e=>cp(key,e.target);
+  if($('vAck'))$('vAck').onchange=e=>{$('vGo').disabled=!e.target.checked};
+  $('vGo').onclick=async()=>{$('vGo').disabled=true;try{await o.go();closeAll();toast(o.title==='Turn on encryption'?'Encrypted ✓ · GitHub now stores scrambled data only':'Saved')}catch(e){$('vGo').disabled=false;toast('Not saved – check your connection and try again')}}}
 async function loadHoldings(){
   if(S.sync&&S.sync.token){
-    try{const j=await gh(S.sync.path||'holdings.json');S.sha=j.sha;S.H=JSON.parse(b64d(j.content));save('holdings',S.H);return 'repo'}
+    try{const j=await gh(S.sync.path||'holdings.json');S.sha=j.sha;const o=JSON.parse(b64d(j.content));save('holdings',o);S.H=await ingest(o);return S.H?'repo':'locked'}
     catch(e){toast('Private repo not reachable – using this device\'s copy')}
   }
-  const local=load('holdings',null);if(local){S.H=local;return 'device'}
+  const local=load('holdings',null);if(local){S.H=await ingest(local);return S.H?'device':'locked'}
   try{const r=await fetch('holdings.json',{cache:'no-store'});if(r.ok){S.H=await r.json();return 'file'}}catch(e){}
   return null;
 }
 async function persist(){
-  save('holdings',S.H);
+  const out=await outbound();save('holdings',out);
   if(!(S.sync&&S.sync.token)){toast('Saved on this device');return}
-  try{const body={message:'holdings: update from dashboard',content:b64e(JSON.stringify(S.H,null,1))};if(S.sha)body.sha=S.sha;
-    const j=await gh(S.sync.path||'holdings.json',{method:'PUT',body:JSON.stringify(body)});S.sha=j.content.sha;toast('Saved to your private repo')}
-  catch(e){toast(/409|422/.test(e.message)?'The repo changed elsewhere – reload the page, then save again':'Saved on this device · repo save failed ('+e.message+')')}
+  try{const body={message:V.env?'holdings: update (encrypted)':'holdings: update from dashboard',content:b64e(JSON.stringify(out,null,1))};if(S.sha)body.sha=S.sha;
+    const j=await gh(S.sync.path||'holdings.json',{method:'PUT',body:JSON.stringify(body)});S.sha=j.content.sha;toast('Saved to your private repo');return true}
+  catch(e){toast(/409|422/.test(e.message)?'The repo changed elsewhere – reload the page, then save again':'Saved on this device · repo save failed ('+e.message+')');return false}
 }
 
 /* ====================================================================== rendering */
@@ -901,7 +1014,7 @@ function benchCard(){const M=S.M,per=S.period;
 const NW={points:null,err:''};const nwD=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'2-digit'});S.nwR=load('nwR','3M');
 async function loadNW(){if(!(S.sync&&S.sync.token))return;
   try{const r=await fetch('https://api.github.com/repos/'+S.sync.owner+'/'+S.sync.repo+'/contents/networth.json?ref=briefing&t='+Date.now(),{cache:'no-store',headers:{Accept:'application/vnd.github.raw',Authorization:'Bearer '+S.sync.token}});
-    if(r.ok){NW.points=(await r.json()).points||[];NW.err=''}else NW.err=r.status===404?'none':'GitHub '+r.status}catch(e){NW.err='offline'}}
+    if(r.ok){let j=await r.json();if(isEnv(j))j=V.dk?await unseal(j):{points:[]};NW.points=j.points||[];NW.err=''}else NW.err=r.status===404?'none':'GitHub '+r.status}catch(e){NW.err='offline'}}
 function nwPoints(){const M=S.M,cr=M.pos.filter(p=>p.type==='Crypto').reduce((s,p)=>s+p.value,0);
   const d=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin'}).format(new Date());
   const live={d,nw:M.total,st:M.invested-cr,cr,go:M.gold?M.gold.eur:0,ca:M.cash,live:true};
@@ -1408,6 +1521,7 @@ function openSettings(focusSym){
       <div class="row2"><label>GitHub user<input type="text" name="owner" value="${esc(S.sync?.owner||'')}" placeholder="your GitHub username"></label><label>Private repo<input type="text" name="repo" value="${esc(S.sync?.repo||'')}" placeholder="private repository name"></label></div>
       <div class="row2"><label>File<input type="text" name="path" value="${esc(S.sync?.path||'holdings.json')}"></label><label>Access key<input type="password" name="token" placeholder="${S.sync?.token?'saved – leave empty to keep':'github_pat_…'}" autocomplete="off"></label></div>
       <div style="display:flex;gap:8px"><button class="btn" type="submit">Connect & load</button>${S.sync?'<button class="btn danger" type="button" id="unsync">Disconnect</button>':''}</div></form></div>
+    ${vaultCard()}
     <div class="card"><h2 style="margin-bottom:10px">Display</h2><div class="form">
       <label>Theme<select id="thSel"><option value="nexus">Nexus (futuristic)</option><option value="jarvis">J.A.R.V.I.S</option><option value="light">Bright</option><option value="aurum">Aurum (gold dashboard)</option></select></label>
       <label>Benchmark<select id="bSel">${Object.entries(S.P.bench||{}).map(([k,v])=>`<option value="${esc(k)}" ${k===S.bench?'selected':''}>${esc(v)} (${esc(k)})</option>`).join('')}</select></label>
@@ -1431,9 +1545,10 @@ function openSettings(focusSym){
   $('impH').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!Array.isArray(j.positions))throw 0;S.H=j;await persist();build();render();closeAll()}catch(err){toast('That file is not a holdings JSON')}};
   $('syncF').onsubmit=async e=>{e.preventDefault();const f=e.target;const tok=f.token.value.trim()||S.sync?.token;if(!tok){toast('Enter an access key');return}
     S.sync={owner:f.owner.value.trim(),repo:f.repo.value.trim(),path:f.path.value.trim()||'holdings.json',token:tok};save('sync',S.sync);
-    try{const j=await gh(S.sync.path);S.sha=j.sha;S.H=JSON.parse(b64d(j.content));save('holdings',S.H);toast('Loaded from private repo')}
+    try{const j=await gh(S.sync.path);S.sha=j.sha;const o=JSON.parse(b64d(j.content));save('holdings',o);const h=await ingest(o);if(!h){location.reload();return}S.H=h;toast('Loaded from private repo')}
     catch(err){if(String(err.message).includes('404')){S.sha=null;await persist()}else{toast('Could not reach repo: '+err.message);return}}
     build();render();closeAll()};
+  bindVault();
   if($('unsync'))$('unsync').onclick=()=>{S.sync=null;save('sync',null);toast('Disconnected; data stays on this device');closeAll()};
   $('thSel').onchange=e=>setTheme(e.target.value);
   $('bSel').onchange=e=>{S.bench=e.target.value;save('bench',S.bench);build();render()};
@@ -2046,7 +2161,7 @@ function emptyState(){
   $('app').innerHTML=`<div class="card empty"><h2>Connect your holdings</h2><p>Prices are live, but your positions are private and are not stored on this public site. Connect the private GitHub repo that holds <code>holdings.json</code>, or import the file on this device.</p>
   <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="eConnect">Connect private repo</button><label class="btn ghost">Import holdings.json<input type="file" id="eImp" accept=".json" hidden></label></div></div>`;
   $('eConnect').onclick=()=>{S.H={version:2,snapshotDate:'2026-05-27',accounts:[],cashEUR:{},positions:[]};openSettings()};
-  $('eImp').onchange=async e=>{try{S.H=JSON.parse(await e.target.files[0].text());save('holdings',S.H);build();render()}catch(err){toast('Could not read that file')}};
+  $('eImp').onchange=async e=>{try{S.H=JSON.parse(await e.target.files[0].text());await storeLocal();build();render()}catch(err){toast('Could not read that file')}};
 }
 
 /* ====================================================================== boot */
@@ -2301,7 +2416,8 @@ if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventLis
   setTheme(S.theme);
   try{await loadPrices()}catch(e){$('app').innerHTML='<div class="card empty"><h2>No price data yet</h2><p>Run the “Update prices & deploy” workflow in GitHub Actions once.</p></div>';$('liveTxt').textContent='No data';window.nexusReady='no-prices';return}
   $('liveTxt').textContent='Prices '+new Date(S.P.ts*1000).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'});
-  const src=await loadHoldings();
+  let src=await loadHoldings();
+  if(src==='locked'){await lockScreen();S.H=await unseal(V.env);src='unlocked'}
   if(!src){emptyState();window.nexusReady='no-holdings';return}
   build();render();
   goldLoad().then(()=>{build();render();window.nexusReady=true});
