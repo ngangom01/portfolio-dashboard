@@ -168,6 +168,16 @@ body.priv .hero .big:active,body.priv .hero .kpi:active b,body.priv .hero .kpi:a
 #lock{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:20px;background:var(--bg)}
 .lockbox{max-width:380px;width:100%;text-align:center}.lockbox img{border-radius:14px;margin-bottom:8px}
 body.locked #app,body.locked .bnav{visibility:hidden}
+.card.cc>:not(.ch){display:none}.card.cc>.ch{margin-bottom:0}
+.ch.fold{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ovfoot{display:flex;justify-content:center;margin:18px 0 4px}
+.ovrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line2)}.ovrow label{display:flex;gap:10px;align-items:center;font-size:15px}.ovrow span{display:flex;gap:6px}
+#mini{display:none}
+@media(max-width:760px){#mini{display:flex;position:fixed;left:0;right:0;top:0;z-index:40;gap:10px;align-items:baseline;justify-content:center;flex-wrap:wrap;
+  padding:calc(env(safe-area-inset-top) + 8px) 14px 8px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line2);font-size:13px;transform:translateY(-110%);transition:transform .25s ease;cursor:pointer}
+  #mini.on{transform:none}#mini b{font-size:15px}body.sheet-open #mini,body.locked #mini{transform:translateY(-110%)}}
+body.priv #mini .mv1{filter:blur(7px)}
 .hline{font-size:13px;margin:-4px 0 12px;color:var(--muted);line-height:1.45}.hline b{font-weight:700}
 .health ul{list-style:none;display:grid;gap:7px;font-size:13px;flex:1;min-width:0}
 .health li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed var(--line2);padding-bottom:5px}
@@ -839,7 +849,7 @@ function chartDefaults(){
   Chart.defaults.plugins.tooltip.padding=10;Chart.defaults.plugins.tooltip.cornerRadius=10;Chart.defaults.animation.duration=500;
 }
 function render(){
-  destroyCharts();chartDefaults();
+  destroyCharts();chartDefaults();setTimeout(miniUpdate,0);
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===S.page));
   const MORE=['signals','risk','allocation','realised'];
   document.querySelectorAll('#bnav button').forEach(b=>b.classList.toggle('on',b.dataset.b===S.page||(b.dataset.b==='more'&&MORE.includes(S.page))));
@@ -876,6 +886,35 @@ function healthLine(h,R,M){
   const drag=parts.map(([l,mx,v])=>[l,(mx-v)/mx]).sort((a,b)=>b[1]-a[1])[0];
   const [lab,txt,c]=h>=80?['Excellent','well spread, steady and trending up','up']:h>=65?['Good','solid shape','up']:h>=50?['Fair','works, but has a clear weak spot','gold2']:h>=35?['Weak','risk is lopsided, worth a review','down']:['Poor','concentrated or very volatile, review soon','down'];
   return `<p class="hline"><b style="color:var(--${c})">${lab}</b> · ${txt}${drag&&drag[1]>.35?`; held back mainly by ${esc(drag[0])}`:''}.</p>`}
+/* ---------------- D9 · Overview layout: fold any card by tapping its title; reorder or hide sections (remembered on this device) */
+S.ovOrder=load('ovOrder',[]);S.ovHide=load('ovHide',[]);S.ovFold=load('ovFold',[]);
+const ovKeyOf=c=>c.querySelector('.ret-strip')?'returns':c.classList.contains('g-hero')?'hero':c.classList.contains('g-main')?'perf':((c.querySelector('h2')||{}).textContent||'').trim().toLowerCase().replace(/[^a-z]+/g,'-').replace(/^-|-$/g,'');
+const OV_NAMES={hero:'Net worth & health',returns:'Period returns','against-the-right-benchmark':'Benchmarks','net-worth-history':'Net-worth history',perf:'Performance & today\'s movers','signals-to-check':'Signals to check'};
+function ovLayout(el){const blocks=[...el.children].filter(c=>!c.classList.contains('ovfoot'));blocks.forEach(b=>b.dataset.ob=ovKeyOf(b));
+  const keys=blocks.map(b=>b.dataset.ob),ord=[...S.ovOrder.filter(k=>keys.includes(k)),...keys.filter(k=>!S.ovOrder.includes(k))];
+  ord.filter(k=>k!=='hero').forEach(k=>{const b=blocks.find(x=>x.dataset.ob===k);if(b)el.appendChild(b)});
+  blocks.forEach(b=>{b.style.display=S.ovHide.includes(b.dataset.ob)&&b.dataset.ob!=='hero'?'none':'';b.classList.add('mt');if(b.dataset.ob==='hero')b.classList.remove('mt')});
+  el.querySelectorAll('.card').forEach(c=>{const h=c.querySelector(':scope > .ch h2');if(!h||c.classList.contains('hero'))return;const k=h.textContent.trim();
+    if(!h.querySelector('.chev'))h.insertAdjacentHTML('afterbegin',`<span class="chev ${S.ovFold.includes(k)?'c':''}" aria-hidden="true">▼</span>`);
+    c.classList.toggle('cc',S.ovFold.includes(k));const ch=c.querySelector(':scope > .ch');ch.classList.add('fold');
+    ch.onclick=e=>{if(e.target.closest('button,a,select,input,.seg'))return;S.ovFold=S.ovFold.includes(k)?S.ovFold.filter(x=>x!==k):[...S.ovFold,k];save('ovFold',S.ovFold);render()}});
+  const f=document.createElement('div');f.className='ovfoot';f.innerHTML='<button class="btn ghost" id="ovCust">Customise Overview</button>';el.appendChild(f);$('ovCust').onclick=openOvCustom}
+function openOvCustom(){const m=$('modal'),el=$('pg-overview');
+  const keys=[...el.children].filter(c=>c.dataset.ob&&c.dataset.ob!=='hero').map(c=>c.dataset.ob);
+  const row=(k,i)=>`<div class="ovrow"><label><input type="checkbox" data-ovv="${k}" ${S.ovHide.includes(k)?'':'checked'}> ${esc(OV_NAMES[k]||k)}</label><span><button class="chip" data-ovu="${i}" ${i?'':'disabled'} aria-label="Move up">↑</button><button class="chip" data-ovd="${i}" ${i<keys.length-1?'':'disabled'} aria-label="Move down">↓</button></span></div>`;
+  m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>Customise Overview</h2><p class="mut" style="font-size:13px">Untick to hide a section, use the arrows to reorder. Tap a card's title on the Overview to fold it.</p>
+    <div class="mt">${keys.map(row).join('')}</div><div style="display:flex;gap:8px;margin-top:14px"><button class="btn" id="ovDone">Done</button><button class="btn ghost" id="ovReset">Reset to default</button></div>`;
+  m.classList.add('on');$('scrim').classList.add('on');sheetOpened();$('mx').onclick=closeAll;$('ovDone').onclick=closeAll;
+  const apply=()=>{save('ovOrder',S.ovOrder);save('ovHide',S.ovHide);render();openOvCustom()};
+  m.querySelectorAll('[data-ovv]').forEach(c=>c.onchange=()=>{const k=c.dataset.ovv;S.ovHide=c.checked?S.ovHide.filter(x=>x!==k):[...S.ovHide,k];save('ovHide',S.ovHide);render()});
+  m.querySelectorAll('[data-ovu],[data-ovd]').forEach(b=>b.onclick=()=>{const i=+(b.dataset.ovu??b.dataset.ovd),j=b.dataset.ovu!=null?i-1:i+1;const o=[...keys];[o[i],o[j]]=[o[j],o[i]];S.ovOrder=o;apply()});
+  $('ovReset').onclick=()=>{S.ovOrder=[];S.ovHide=[];S.ovFold=[];save('ovFold',[]);apply()}}
+/* ---------------- D10 · sticky mini header on the phone: net worth and today's change once the headline scrolls away */
+function miniUpdate(){const M=S.M;if(!M)return;let b=$('mini');if(!b){b=document.createElement('div');b.id='mini';b.setAttribute('role','button');b.onclick=()=>window.scrollTo({top:0,behavior:'smooth'});document.body.appendChild(b)}
+  const dayE=M.pos.reduce((s,p)=>s+p.dayE,0)+(M.gold?M.gold.dayEUR||0:0),prev=M.total-dayE,inv=S.heroView==='inv';
+  const v=inv?M.invested:M.total,dE=inv?M.ok.reduce((s,p)=>s+p.dayE,0):dayE,dP=(v-dE)?dE/(v-dE):0;
+  b.innerHTML=`<span class="mut">${inv?'Investments':'Net worth'}</span><b class="num mv1">${fmtE(v)}</b><span class="num mv1 ${cls(dE)}">${dE>=0?'▲':'▼'} ${fmtSE(dE)} · ${fmtP(dP,2)}</span>`}
+let miniOn=false;window.addEventListener('scroll',()=>{const b=$('mini');if(!b)return;const on=window.scrollY>260;if(on!==miniOn){miniOn=on;b.classList.toggle('on',on)}},{passive:true});
 function rOverview(){
   const M=S.M,el=$('pg-overview'),R=M.risk;
   const dayE=M.ok.reduce((s,p)=>s+p.dayE,0),prev=M.ok.reduce((s,p)=>s+p.prevValue,0);
@@ -971,6 +1010,7 @@ function rOverview(){
   for(const [id,dim] of [['byAcc','account'],['byType','type'],['byCcy','ccy']]){if(!$(id))continue;const g=groupAgg(dim);const mxA=Math.max(...g.map(x=>x.value));
   $(id).innerHTML=g.map((x,i)=>{const c=i<7?`var(--s${i+1})`:'var(--faint)',lg=dim==='account'?accLogo(x.key,18):'';return `<div class="bar-row"><div class="lb">${lg||`<i class="sw" style="background:${c}"></i>`}${esc(x.key)}</div><div class="track"><div class="fill" style="left:0;width:${x.value/mxA*100}%;background:${c}"></div></div><div class="v">${kfmt(x.value)}<small class="${cls(x.day)}">${fmtP(x.prev?x.day/x.prev:0)}</small></div></div>`}).join('')}
   bindSyms(el);
+  ovLayout(el);
   perfChart();nwChart();
 }
 function contribBars(M){const el=$('contrib');if(!el)return;
