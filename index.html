@@ -161,6 +161,10 @@ body[data-theme=aurum] .hero .big{background:linear-gradient(180deg,var(--gold2)
 @media(max-width:760px){.sig-grid{grid-template-columns:1fr}}
 .ph-only{display:none}
 @media(max-width:760px){.ph-only{display:block}.dk-only{display:none}}
+#btnPriv.on{color:var(--gold);border-color:rgba(var(--acc-rgb),.5)}
+body.priv .hero .big,body.priv .hero .chg,body.priv .hero .kpi b,body.priv .hero .kpi small,body.priv .hero .nwleg b,body.priv .hero .nwleg small,
+body.priv .htot,body.priv tr.tot td{filter:blur(9px);user-select:none;-webkit-user-select:none;transition:filter .25s}
+body.priv .hero .big:active,body.priv .hero .kpi:active b,body.priv .hero .kpi:active small,body.priv .htot:active{filter:none}
 .hline{font-size:13px;margin:-4px 0 12px;color:var(--muted);line-height:1.45}.hline b{font-weight:700}
 .health ul{list-style:none;display:grid;gap:7px;font-size:13px;flex:1;min-width:0}
 .health li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed var(--line2);padding-bottom:5px}
@@ -357,6 +361,7 @@ footer{margin-top:40px;color:var(--faint);font-size:12px;line-height:1.6}
   <div class="hdr-tools">
     <div class="live"><span class="dot" id="liveDot"></span><span id="liveTxt">Loading…</span></div>
     <button class="iconbtn" id="btnRefresh" title="Reload prices" aria-label="Reload prices"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg></button>
+    <button class="iconbtn" id="btnPriv" title="Hide / show amounts" aria-label="Hide or show amounts"></button>
     <button class="iconbtn" id="btnTheme" title="Bright / dark" aria-label="Switch bright or dark theme"></button>
     <button class="iconbtn" id="btnAdd" title="Add holding" aria-label="Add holding"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
     <button class="iconbtn" id="btnSettings" title="Holdings & settings" aria-label="Holdings and settings"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -395,7 +400,8 @@ const LS='nexus.';
 function load(k,d){try{const v=localStorage.getItem(LS+k);return v==null?d:JSON.parse(v)}catch(e){return d}}
 function save(k,v){try{localStorage.setItem(LS+k,JSON.stringify(v))}catch(e){}}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmtE=(v,d=0)=>v==null||!isFinite(v)?'—':new Intl.NumberFormat('en-IE',{style:'currency',currency:'EUR',minimumFractionDigits:d,maximumFractionDigits:d}).format(v);
+const fmtE=(v,d=0)=>pxE(v,d);
+const pxE=(v,d=0)=>v==null||!isFinite(v)?'—':new Intl.NumberFormat('en-IE',{style:'currency',currency:'EUR',minimumFractionDigits:d,maximumFractionDigits:d}).format(v);
 const fmtSE=(v,d=0)=>v==null||!isFinite(v)?'—':(v>0?'+':v<0?'−':'')+fmtE(Math.abs(v),d);
 const fmtN=(v,d=2)=>v==null||!isFinite(v)?'—':new Intl.NumberFormat('en-IE',{minimumFractionDigits:d,maximumFractionDigits:d}).format(v);
 const fmtP=(v,d=1)=>v==null||!isFinite(v)?'—':(v>0?'+':v<0?'−':'')+fmtN(Math.abs(v*100),d)+'%';
@@ -435,7 +441,8 @@ const accList=()=>{const H=S.H||{};const a=(H.accounts||[]).map(x=>typeof x==='s
 const accInfo=n=>accList().find(x=>x.name===n)||{name:n};
 const blank=v=>v==null||v==='';
 const CCYSYM={EUR:'€',USD:'$',INR:'₹',GBP:'£',JPY:'¥',CHF:'CHF ',HKD:'HK$'};
-const fmtC=(v,c,d=0)=>v==null||!isFinite(v)?'—':c==='EUR'?fmtE(v,d):(v<0?'−':'')+(CCYSYM[c]||c+' ')+new Intl.NumberFormat(c==='INR'?'en-IN':'en-IE',{minimumFractionDigits:d,maximumFractionDigits:d}).format(Math.abs(v));
+const fmtC=(v,c,d=0)=>pxC(v,c,d);
+const pxC=(v,c,d=0)=>v==null||!isFinite(v)?'—':c==='EUR'?pxE(v,d):(v<0?'−':'')+(CCYSYM[c]||c+' ')+new Intl.NumberFormat(c==='INR'?'en-IN':'en-IE',{minimumFractionDigits:d,maximumFractionDigits:d}).format(Math.abs(v));
 const fmtSC=(v,c,d=0)=>v==null||!isFinite(v)?'—':(v>0?'+':'')+fmtC(v,c,d);
 /* Cost model. priceCcy = currency the holding was bought in (e.g. a foreign-currency broker account).
    costLocal = total cost in that currency (or avg price × quantity).
@@ -703,6 +710,11 @@ async function persist(){
 const SUN='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
       MOON='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>';
 function toggleTheme(){if(S.theme==='light')setTheme(load('darkTheme','nexus'));else{save('darkTheme',S.theme);setTheme('light')}}
+/* privacy: blurs the totals in the summary cards at the top of each page and the total lines; remembered on this device. Tap a blurred figure to peek. */
+const EYE='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  EYE_OFF='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18M10.6 5.1A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+function privBtn(){const b=$('btnPriv');if(!b)return;b.innerHTML=S.priv?EYE_OFF:EYE;b.classList.toggle('on',!!S.priv);b.title=S.priv?'Show amounts':'Hide amounts';b.setAttribute('aria-pressed',S.priv?'true':'false')}
+function togglePriv(){S.priv=!S.priv;save('priv',S.priv);document.body.classList.toggle('priv',S.priv);privBtn()}
 function setTheme(t){S.theme=t;save('theme',t);if(window.fontsFor)fontsFor(t);document.body.dataset.theme=t;$('brandName').textContent=t==='aurum'?'Aurum Wealth':t==='jarvis'?'J.A.R.V.I.S':'NEXUS';
   if($('btnTheme'))$('btnTheme').innerHTML=t==='light'?MOON:SUN;
   document.querySelector('meta[name=theme-color]').content=css('--bg')||'#050810';if(S.M)render()}
@@ -1332,7 +1344,7 @@ function openDetail(id){
     ${p.valueLocal!=null?`<div class="card" style="padding:12px;margin-bottom:12px"><div class="eyebrow">In ${p.costCcy} – the currency it was bought in</div>
       <div class="dstat" style="margin:8px 0 0"><div><span>Value</span><b>${fmtC(p.valueLocal,p.costCcy)}</b></div><div><span>Cost${p.costLocalEst?' ≈':''}</span><b>${fmtC(p.costLocal,p.costCcy)}</b></div>
       <div><span>P/L</span><b class="${cls(p.plLocal)}">${p.plLocal==null?'—':fmtSC(p.plLocal,p.costCcy)}</b></div><div><span>P/L %</span><b class="${cls(p.plLocalP)}">${fmtP(p.plLocalP,1)}</b></div>
-      <div><span>FX effect €</span><b class="${cls(p.fxEff)}">${p.fxEff==null?'—':fmtSE(p.fxEff)}</b></div><div><span>Avg buy</span><b>${p.avgPrice?fmtC(p.avgPrice,p.costCcy,2):p.costLocal&&p.shares?'≈ '+fmtC(p.costLocal/p.shares,p.costCcy,2):'—'}</b></div></div>
+      <div><span>FX effect €</span><b class="${cls(p.fxEff)}">${p.fxEff==null?'—':fmtSE(p.fxEff)}</b></div><div><span>Avg buy</span><b>${p.avgPrice?pxC(p.avgPrice,p.costCcy,2):p.costLocal&&p.shares?'≈ '+pxC(p.costLocal/p.shares,p.costCcy,2):'—'}</b></div></div>
       <p class="note" style="margin-top:8px">FX effect = how much the ${p.costCcy}/EUR rate added to or took from your euro result.${p.costLocalEst?' Cost in '+p.costCcy+' is estimated from the Yahoo export – enter your average buy price from the broker to make it exact.':''}${p.costEURBasis==='today'?' Add the buy date to measure the FX effect from your purchase.':''}</p></div>`:''}
     ${p.manual?'':`<div class="ret-strip" style="grid-template-columns:repeat(4,minmax(0,1fr))">${PERIODS.map(([k])=>`<div class="ret"><span>${k}</span><b class="${cls(p.ret[k])}">${fmtP(p.ret[k])}</b></div>`).join('')}</div>`}
     ${p.manual?'':`<div class="ch mt"><div class="eyebrow">Price with 50- and 200-day averages (${esc(p.ccy)})</div><div class="seg" id="drr">${['3M','1Y','3Y','5Y'].map(k=>`<button data-r="${k}" class="${k==='1Y'?'on':''}">${k}</button>`).join('')}</div></div>`}
@@ -1341,15 +1353,15 @@ function openDetail(id){
     <p class="note">${accLogo(p.account,18)}${esc(p.account||'Unassigned')}${accInfo(p.account).broker&&accInfo(p.account).broker!==p.account?' ('+esc(accInfo(p.account).broker)+')':''} · ${esc(p.type)} · ${esc(p.sector)} · ${esc(p.region)}${p.realized?' · realised '+fmtSE(p.realized):''}${p.buyDate?' · since '+esc(p.buyDate):''}${p.avgPrice?' · avg buy '+fmtN(p.avgPrice,2)+' '+esc(p.priceCcy||''):''}<br>
     ${p.verified?'<span class="up">✓ Quantity checked</span>':p.noQty?'<span style="color:var(--warn)">No quantity yet – add it to value this holding</span>':p.implied?'<span style="color:var(--warn)">Quantity estimated from the snapshot – please verify</span>':''}${p.notes?'<br>'+esc(p.notes):''}</p>
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${p.watch?'':`<button class="btn" id="dsell">Sell</button><button class="btn ghost" id="dbuy">Buy more</button>`}<button class="btn ghost" id="dedit">Edit</button>${p.manual?'':`<a class="btn ghost" style="text-decoration:none" target="_blank" rel="noopener" href="https://finance.yahoo.com/quote/${encodeURIComponent(p.symbol)}">Yahoo Finance ↗</a>`}</div>`;
-  if(p.lots&&p.lots.length)dr.insertAdjacentHTML('beforeend',`<div class="eyebrow mt">Purchases (${p.lots.length})</div><div class="mv mt">${[...p.lots].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(l=>`<div class="nm">${l.date==='listing'?'IPO allotment':esc(l.date)}<small>${l.qty?`${fmtN(l.qty,l.qty%1?4:0)} @ ${l.costLocal!=null?fmtC(l.costLocal/l.qty,l.ccy||p.costCcy,2):fmtE(l.costEUR/l.qty,2)}`:'payment'}${l.remaining!=null?' · '+fmtN(l.remaining,0)+' left':''}${l.note?' · '+esc(l.note):''}</small></div><div class="r" style="font-weight:500">${l.costLocal!=null?fmtC(l.costLocal,l.ccy||p.costCcy):''}</div><div class="r">${l.costEUR==null&&l.costLocal!=null?'≈ ':''}${fmtE(lotEUR(p,l,l.ccy||(l.costLocal!=null?p.priceCcy||p.costCcy:'EUR')||'EUR'))}</div>`).join('')}</div>`);
+  if(p.lots&&p.lots.length)dr.insertAdjacentHTML('beforeend',`<div class="eyebrow mt">Purchases (${p.lots.length})</div><div class="mv mt">${[...p.lots].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(l=>`<div class="nm">${l.date==='listing'?'IPO allotment':esc(l.date)}<small>${l.qty?`${fmtN(l.qty,l.qty%1?4:0)} @ ${l.costLocal!=null?pxC(l.costLocal/l.qty,l.ccy||p.costCcy,2):pxE(l.costEUR/l.qty,2)}`:'payment'}${l.remaining!=null?' · '+fmtN(l.remaining,0)+' left':''}${l.note?' · '+esc(l.note):''}</small></div><div class="r" style="font-weight:500">${l.costLocal!=null?fmtC(l.costLocal,l.ccy||p.costCcy):''}</div><div class="r">${l.costEUR==null&&l.costLocal!=null?'≈ ':''}${fmtE(lotEUR(p,l,l.ccy||(l.costLocal!=null?p.priceCcy||p.costCcy:'EUR')||'EUR'))}</div>`).join('')}</div>`);
   const lots=p.watch?[]:S.M.pos.filter(x=>x.symbol===p.symbol&&x!==p);
   if(lots.length)dr.insertAdjacentHTML('beforeend',`<div class="eyebrow mt">Also held in</div><div class="mv mt">${lots.map(x=>`<div class="nm" data-id="${esc(x.id)}">${esc(x.account)}</div><div class="r">${fmtE(x.value)}</div><div class="r ${cls(x.pl)}" style="font-weight:500">${x.pl==null?'—':fmtSE(x.pl)}</div>`).join('')}</div>`);
   bindSyms(dr);
   dr.classList.add('on');$('scrim').classList.add('on');sheetOpened();
   $('dx').onclick=closeAll;$('dedit').onclick=()=>{closeAll();openForm(p.id)};
   if($('dsell')){$('dsell').onclick=()=>{closeAll();openTrade(p.id,'sell')};$('dbuy').onclick=()=>{closeAll();openTrade(p.id,'buy')}}
-  if(p.manual){dr.insertAdjacentHTML('beforeend',`<div class="card mt" style="padding:14px"><div class="eyebrow">Manual valuation</div><p style="margin-top:6px">${p.ok?fmtC(p.px,p.ccy,4)+' per share':'No price yet'}${p.manualDate?' as of '+esc(p.manualDate):''}${p.manualSource?' · '+esc(p.manualSource):''}. There are no market prices for this holding, so no chart, momentum or risk figures. Update the price with Edit when the platform shows a new valuation.</p></div>`)}
-  if(false){const box=null;if(box)box.parentElement.outerHTML=`<div class="card" style="padding:14px"><div class="eyebrow">Manual valuation</div><p style="margin-top:6px">${p.ok?fmtC(p.px,p.ccy,4)+' per share':'No price yet'}${p.manualDate?' as of '+esc(p.manualDate):''}${p.manualSource?' · '+esc(p.manualSource):''}. No market prices exist for this holding, so there is no chart, momentum or risk data. Update the price with Edit whenever the platform shows a new valuation.</p></div>`}
+  if(p.manual){dr.insertAdjacentHTML('beforeend',`<div class="card mt" style="padding:14px"><div class="eyebrow">Manual valuation</div><p style="margin-top:6px">${p.ok?pxC(p.px,p.ccy,4)+' per share':'No price yet'}${p.manualDate?' as of '+esc(p.manualDate):''}${p.manualSource?' · '+esc(p.manualSource):''}. There are no market prices for this holding, so no chart, momentum or risk figures. Update the price with Edit when the platform shows a new valuation.</p></div>`)}
+  if(false){const box=null;if(box)box.parentElement.outerHTML=`<div class="card" style="padding:14px"><div class="eyebrow">Manual valuation</div><p style="margin-top:6px">${p.ok?pxC(p.px,p.ccy,4)+' per share':'No price yet'}${p.manualDate?' as of '+esc(p.manualDate):''}${p.manualSource?' · '+esc(p.manualSource):''}. No market prices exist for this holding, so there is no chart, momentum or risk data. Update the price with Edit whenever the platform shows a new valuation.</p></div>`}
   const draw=rng=>{if(S.charts.det)S.charts.det.destroy();if(!p.ok||p.manual)return;const s=ser(p.symbol);const n={'3M':66,'1Y':255,'3Y':760,'5Y':1300}[rng];
     const c=s.c,i0=Math.max(0,c.length-n);const ma=(k,i)=>i>=k-1?mean(c.slice(i-k+1,i+1)):null;
     S.charts.det=new Chart($('cDet'),{type:'line',data:{labels:s.d.slice(i0).map(d=>fmtDay(d,{day:'numeric',month:'short',year:'2-digit'})),datasets:[
@@ -1519,7 +1531,7 @@ function openTrade(id,kind){
   const cc=p.costCcy||'EUR',qc=p.ccy,sell=kind==='sell';
   const qtyKnown=h.shares>0,qtyNow=qtyKnown?+h.shares:Math.round(p.shares*1000)/1000;
   m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>${sell?'Sell':'Buy more'} · ${esc(short(p.name))}</h2>
-  <p class="note" style="margin-top:6px">${esc(p.symbol)} · ${esc(p.account)} · now ${p.ok?fmtC(p.px,qc,2):'—'}</p>
+  <p class="note" style="margin-top:6px">${esc(p.symbol)} · ${esc(p.account)} · now ${p.ok?pxC(p.px,qc,2):'—'}</p>
   <form class="form mt" id="tf" autocomplete="off">
     ${qtyKnown?'':`<label>Quantity you hold now (estimated – please confirm)<input type="number" step="any" name="held" value="${qtyNow}" required></label>`}
     <div class="row2"><label>Date<input type="date" name="date" value="${todayISO()}" max="${todayISO()}" required></label>
@@ -1608,13 +1620,13 @@ function rRealised(){
   ${divCard()}
   ${Object.keys(byAcc).length?`<div class="card mt"><div class="ch"><div><h2>By account</h2></div></div><div class="mv">${Object.entries(byAcc).sort((a,b)=>b[1].pl-a[1].pl).map(([a,x])=>`<div class="nm">${esc(a)}<small>${x.n} sale${x.n===1?'':'s'}</small></div><div class="r mut" style="font-weight:500">${fmtE(x.proc)}</div><div class="r ${cls(x.pl)}">${fmtSE(x.pl,2)}</div>`).join('')}</div></div>`:''}
   <div class="card mt"><div class="ch"><div><h2>Trades</h2><p>Sales and purchases you recorded · newest first · Undo restores the holding as it was</p></div></div>
-    ${allT.length?`<div class="tcards">${allT.map(t=>`<div class="hcard" style="cursor:default"><div class="hc-top"><div class="hc-name">${esc(t.name||t.symbol)}<small>${esc(t.date)} · ${esc(t.account)} · ${t.type==='sell'?'Sold':'Bought'} ${fmtN(t.qty,3)} @ ${fmtC(t.price,t.ccy,2)}</small></div>
+    ${allT.length?`<div class="tcards">${allT.map(t=>`<div class="hcard" style="cursor:default"><div class="hc-top"><div class="hc-name">${esc(t.name||t.symbol)}<small>${esc(t.date)} · ${esc(t.account)} · ${t.type==='sell'?'Sold':'Bought'} ${fmtN(t.qty,3)} @ ${pxC(t.price,t.ccy,2)}</small></div>
       <div class="hc-val num">${t.type==='sell'?`<b class="${cls(t.realizedEUR)}">${t.realizedEUR==null?'—':fmtSE(t.realizedEUR,2)}</b>${t.realizedLocal!=null&&t.ccy!=='EUR'?`<small class="${cls(t.realizedLocal)}">${fmtSC(t.realizedLocal,t.ccy,2)}</small>`:''}`:`<b>${fmtC(t.costLocal,t.ccy,2)}</b>`}</div></div>
       <div class="hc-foot"><span class="tag ${t.type==='sell'?'t-warn':'t-info'}">${t.type==='sell'?'Sell':'Buy'}</span><span class="mut" style="font-size:12px;flex:1">${FF.has(t)?`FIFO <b class="${cls(FF.get(t).pl)}">${fmtSE(FF.get(t).pl,2)}</b> · `:''}${esc(t.note||'')}</span>${t.before?`<button class="chip" data-undo="${esc(t.id)}">Undo</button>`:`<span class="fnt" style="font-size:11px">imported</span>`}</div></div>`).join('')}</div>
     <div class="tbl-wrap"><table class="h" style="min-width:860px"><thead><tr><th>Date</th><th>Type</th><th>Holding</th><th>Qty</th><th>Price</th><th>Amount</th><th>Realised €</th><th>FIFO €</th><th>Realised local</th><th></th></tr></thead><tbody>
     ${allT.map(t=>`<tr><td style="font-family:var(--sans)">${esc(t.date)}</td><td style="text-align:left"><span class="tag ${t.type==='sell'?'t-warn':'t-info'}">${t.type==='sell'?'Sell':'Buy'}</span></td>
       <td><span class="n">${esc(t.name||t.symbol)}</span><span class="s">${esc(t.symbol)} · ${esc(t.account)}${t.note?' · '+esc(t.note):''}</span></td>
-      <td>${fmtN(t.qty,3)}</td><td>${fmtC(t.price,t.ccy,2)}</td><td>${t.type==='sell'?fmtC(t.proceeds,t.ccy,2):fmtC(t.costLocal,t.ccy,2)}</td>
+      <td>${fmtN(t.qty,3)}</td><td>${pxC(t.price,t.ccy,2)}</td><td>${t.type==='sell'?fmtC(t.proceeds,t.ccy,2):fmtC(t.costLocal,t.ccy,2)}</td>
       <td class="${cls(t.realizedEUR)}">${t.type==='sell'?(t.realizedEUR==null?'—':fmtSE(t.realizedEUR,2)):''}</td>
       <td class="${FF.has(t)?cls(FF.get(t).pl):''}">${FF.has(t)?fmtSE(FF.get(t).pl,2):''}</td>
       <td class="${cls(t.realizedLocal)}">${t.type==='sell'&&t.realizedLocal!=null&&t.ccy!=='EUR'?fmtSC(t.realizedLocal,t.ccy,2):''}</td>
@@ -1960,7 +1972,7 @@ function rGold(){
       <div class="kpis">
         <div class="kpi"><span>Fine gold</span><b>${fmtN(g.fine,1)} g</b><small class="mut">${fmtN(g.fine/SAN,2)} San · ${fmtN(g.fine/OZ,2)} oz</small></div>
         <div class="kpi"><span>Profit / loss</span><b class="${cls(plE)}">${fmtSE(plE)}</b><small class="${cls(plE)}">${fmtP(costE?plE/costE:0,1)} on ${fmtE(costE)}</small></div>
-        <div class="kpi"><span>Gold today</span><b>${fmtE(gpE,2)}/g</b><small class="mut">India ${fmtC(gpI,'INR')}/g incl. duty</small></div>
+        <div class="kpi"><span>Gold today</span><b>${pxE(gpE,2)}/g</b><small class="mut">India ${pxC(gpI,'INR')}/g incl. duty</small></div>
         <div class="kpi"><span>Share of net worth</span><b>${fmtPu(M.total?g.eur/M.total:0)}</b><small class="mut">at market value</small></div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn" id="gAdd">+ Add gold</button><a class="btn ghost" style="text-decoration:none" href="${GOLD_BASE}" target="_blank" rel="noopener">Gold dashboard ↗</a></div></div>
     <div class="card"><div class="ch"><div><h2>By country</h2><p>Valued like the gold dashboard: local price${bb?' minus dealer buy-back discount':''}; India incl. import duty</p></div></div>
@@ -2041,6 +2053,7 @@ function emptyState(){
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{if(S.M)go(b.dataset.p)});
 document.querySelectorAll('#bnav button').forEach(b=>b.onclick=()=>{if(!S.M)return;if(b.dataset.b==='more')openMore();else go(b.dataset.b)});
 $('btnTheme').onclick=toggleTheme;
+S.priv=load('priv',false);document.body.classList.toggle('priv',S.priv);privBtn();$('btnPriv').onclick=togglePriv;
 $('scrim').onclick=closeAll;$('sheetX').onclick=closeAll;document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAll()});
 $('btnSettings').onclick=()=>{if(S.H)openSettings();else emptyState()};
 $('btnAdd').onclick=()=>{if(S.H)openForm(null);else emptyState()};
@@ -2169,8 +2182,8 @@ function alerts(){
   const M=S.M;if(!M)return [];const inv=M.invested||0,out=[],seen=new Set(),ds=new Date(S.P.ts*1000).toISOString().slice(0,10);
   const add=a=>{if(!seen.has(a.id)){seen.add(a.id);out.push(a)}};
   for(const p of [...M.pos,...M.watch]){if(!p.ok||p.manual)continue;const nm=shortName(p.name),c=p.q.cur,wl=p.watch?' (watchlist)':'';
-    if(+p.alertAbove>0&&p.px>=+p.alertAbove)add({id:`above:${p.symbol}:${p.alertAbove}`,kind:'target',text:`${nm}${wl} is at ${fmtC(p.px,c,2)}, above your alert at ${fmtC(+p.alertAbove,c,2)}`,say:`${nm} has risen above your alert level of ${p.alertAbove} ${c}.`});
-    if(+p.alertBelow>0&&p.px<=+p.alertBelow)add({id:`below:${p.symbol}:${p.alertBelow}`,kind:'target',text:`${nm}${wl} is at ${fmtC(p.px,c,2)}, below your alert at ${fmtC(+p.alertBelow,c,2)}`,say:`${nm} has fallen below your alert level of ${p.alertBelow} ${c}.`});
+    if(+p.alertAbove>0&&p.px>=+p.alertAbove)add({id:`above:${p.symbol}:${p.alertAbove}`,kind:'target',text:`${nm}${wl} is at ${pxC(p.px,c,2)}, above your alert at ${pxC(+p.alertAbove,c,2)}`,say:`${nm} has risen above your alert level of ${p.alertAbove} ${c}.`});
+    if(+p.alertBelow>0&&p.px<=+p.alertBelow)add({id:`below:${p.symbol}:${p.alertBelow}`,kind:'target',text:`${nm}${wl} is at ${pxC(p.px,c,2)}, below your alert at ${pxC(+p.alertBelow,c,2)}`,say:`${nm} has fallen below your alert level of ${p.alertBelow} ${c}.`});
     if(!p.watch&&(Math.abs(p.dayP)>=0.07||Math.abs(p.z||0)>=3)&&Math.abs(p.dayE)>=Math.max(100,0.002*inv))
       add({id:`move:${p.symbol}:${ds}`,kind:'move',text:`${nm} ${fmtP(p.dayP,1)} today (${fmtSE(p.dayE)})`,say:`${nm} is ${p.dayP>=0?'up':'down'} ${spPct(p.dayP)} today, about ${spEur(p.dayE)}.`})}
   const dayE=M.pos.reduce((s,p)=>s+p.dayE,0)+(M.gold?M.gold.dayEUR||0:0),dayP=M.total-dayE?dayE/(M.total-dayE):0;
