@@ -166,7 +166,11 @@ body.priv .hero .big,body.priv .hero .chg,body.priv .hero .kpi b,body.priv .hero
 body.priv .htot,body.priv tr.tot td{filter:blur(9px);user-select:none;-webkit-user-select:none;transition:filter .25s}
 body.priv .hero .big:active,body.priv .hero .kpi:active b,body.priv .hero .kpi:active small,body.priv .htot:active{filter:none}
 #lock{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:20px;background:var(--bg)}
-.lockbox{max-width:380px;width:100%;text-align:center}.lockbox img{border-radius:14px;margin-bottom:8px}
+.lockbox{max-width:380px;width:100%;text-align:center;animation:lkIn .35s ease}.lockbox img{border-radius:14px;margin-bottom:8px}
+.lockbox h2{margin:6px 0}.lockbox .mut{font-size:14px;line-height:1.5}
+.lktrust{display:flex;gap:8px;align-items:center;justify-content:center;font-size:13px;color:var(--muted);margin-top:14px}
+#lock.out{opacity:0;transition:opacity .25s}
+@keyframes lkIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 body.locked #app,body.locked .bnav{visibility:hidden}
 .card.cc>:not(.ch){display:none}.card.cc>.ch{margin-bottom:0}
 .ch.fold{cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -758,17 +762,28 @@ async function unlockWithCode(env,code){const e=env.keys.find(k=>k.type==='recov
 async function ingest(obj){if(isEnv(obj)){V.env=obj;if(!V.dk)return null;return unseal(obj)}V.env=null;return obj}
 async function outbound(){return V.env?seal(S.H,V.env.keys):S.H}
 async function storeLocal(){try{save('holdings',await outbound())}catch(e){}}
+/* trusted device: a non-extractable copy of the data key in this browser's IndexedDB, valid 30 days */
+const TRUST_DAYS=30;
+function idb(mode,fn){return new Promise((res,rej)=>{const o=indexedDB.open('nexus-vault',1);o.onupgradeneeded=()=>o.result.createObjectStore('k');o.onerror=()=>rej(o.error);
+  o.onsuccess=()=>{const tx=o.result.transaction('k',mode),q=fn(tx.objectStore('k'));tx.oncomplete=()=>{o.result.close();res(q&&q.result)};tx.onerror=()=>rej(tx.error)}})}
+async function trustSave(){if(!V.raw)return;const k=await crypto.subtle.importKey('raw',V.raw,'AES-GCM',false,['encrypt','decrypt']);await idb('readwrite',st=>st.put({k,until:Date.now()+TRUST_DAYS*864e5},'dk'))}
+async function trustLoad(){try{const r=await idb('readonly',st=>st.get('dk'));return r&&r.until>Date.now()&&r.k?r:null}catch(e){return null}}
+async function trustForget(){try{await idb('readwrite',st=>st.delete('dk'))}catch(e){}}
+async function trustUnlock(env){const t=await trustLoad();if(!t)return false;V.dk=t.k;V.raw=null;V.trustUntil=t.until;
+  try{await unseal(env);return true}catch(e){V.dk=null;V.trustUntil=null;await trustForget();return false}}
+const needRaw=()=>{if(V.raw)return true;toast('For this, unlock with Face ID or your recovery code: Settings → Encryption → Lock now');return false};
 /* lock screen */
 function lockScreen(){return new Promise(res=>{const env=V.env,pk=env.keys.some(k=>k.type==='passkey')&&hasWebAuthn();
   const el=document.createElement('div');el.id='lock';el.innerHTML=`<div class="lockbox card glow">
     <img src="icon.svg" width="54" height="54" alt=""><h2>Portfolio locked</h2><p class="mut">Your data is encrypted. ${pk?'Unlock with Face ID, Touch ID, fingerprint or your device PIN.':'Unlock with your recovery code.'}</p>
     ${pk?`<button class="btn" id="lkPk" style="width:100%;margin-top:10px">Unlock</button>`:''}
-    <details ${pk?'':'open'} style="margin-top:14px"><summary class="mut" style="cursor:pointer">Use recovery code</summary>
+    <label class="lktrust"><input type="checkbox" id="lkTrust" checked> Keep unlocked on this ${esc(deviceLabel()==='This device'?'device':deviceLabel())} for ${TRUST_DAYS} days</label>
+    <details ${pk?'':'open'} style="margin-top:10px"><summary class="mut" style="cursor:pointer">Use recovery code</summary>
       <form id="lkF" class="form" style="margin-top:10px"><input type="text" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"><button class="btn ghost" type="submit">Unlock with code</button></form></details>
     <p class="note" id="lkMsg" style="min-height:1.2em"></p></div>`;document.body.appendChild(el);document.body.classList.add('locked');
-  const done=()=>{el.remove();document.body.classList.remove('locked');res()},msg=t=>{$('lkMsg').textContent=t};
-  if($('lkPk'))$('lkPk').onclick=async()=>{msg('');try{await unlockWithPasskey(env);done()}catch(e){msg(e.name==='NotAllowedError'?'Cancelled – tap Unlock to try again.':e.message==='noprf'?'This browser can’t unlock with a passkey yet – use your recovery code.':'Couldn’t unlock with this passkey ('+(e.message||e.name)+').')}};
-  $('lkF').onsubmit=async e=>{e.preventDefault();msg('Checking…');try{await unlockWithCode(env,e.target.code.value);done()}catch(err){msg('That code didn’t work. Check it and try again.')}}})}
+  const done=async()=>{if($('lkTrust')&&$('lkTrust').checked){try{await trustSave();V.trustUntil=Date.now()+TRUST_DAYS*864e5}catch(e){}}el.classList.add('out');setTimeout(()=>el.remove(),250);document.body.classList.remove('locked');res()},msg=t=>{$('lkMsg').textContent=t};
+  if($('lkPk'))$('lkPk').onclick=async()=>{msg('');try{await unlockWithPasskey(env);await done()}catch(e){msg(e.name==='NotAllowedError'?'Cancelled – tap Unlock to try again.':e.message==='noprf'?'This browser can’t unlock with a passkey yet – use your recovery code.':'Couldn’t unlock with this passkey ('+(e.message||e.name)+').')}};
+  $('lkF').onsubmit=async e=>{e.preventDefault();msg('Checking…');try{await unlockWithCode(env,e.target.code.value);await done()}catch(err){msg('That code didn’t work. Check it and try again.')}}})}
 /* lock again after 10 minutes in the background */
 let hiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(V.env&&hiddenAt&&Date.now()-hiddenAt>10*60*1000)location.reload()});
 
@@ -777,17 +792,19 @@ function vaultCard(){const on=!!V.env,keys=on?V.env.keys:[],pks=keys.filter(k=>k
   return `<div class="card"><h2 style="margin-bottom:6px">Encryption</h2>${on?`<p class="mut" style="font-size:13px;margin:0 0 10px">On · your holdings are stored encrypted on GitHub and on this device.</p>
     <div class="mv" style="grid-template-columns:minmax(0,1fr) auto">${pks.map(k=>`<div class="nm">Passkey · ${esc(k.label||'device')}<small>added ${esc(k.added||'')}</small></div><div class="r"><button class="chip" data-vrm="${esc(k.cred)}">Remove</button></div>`).join('')}
       <div class="nm">Recovery code<small>added ${esc((keys.find(k=>k.type==='recovery')||{}).added||'')}</small></div><div class="r"><button class="chip" id="vNewCode">Replace</button></div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${hasWebAuthn()?'<button class="btn" id="vAddPk">Add Face ID / fingerprint on this device</button>':''}<button class="btn ghost" id="vSrv">Key for GitHub secret</button><button class="btn danger" id="vOff">Turn off</button></div>`
+    <p class="note" style="margin-top:10px">${V.trustUntil?`This device opens without Face ID until ${new Date(V.trustUntil).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}.`:'This device asks for Face ID / fingerprint each time it opens.'}</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn ghost" id="vLock">🔒 Lock now</button>${hasWebAuthn()?'<button class="btn" id="vAddPk">Add Face ID / fingerprint on this device</button>':''}<button class="btn ghost" id="vSrv">Key for GitHub secret</button><button class="btn danger" id="vOff">Turn off</button></div>`
   :`<p class="mut" style="font-size:13px;margin:0 0 10px">Encrypt your holdings before they leave this device, unlocked with Face ID, Touch ID or fingerprint. GitHub then only stores scrambled data. You'll also get a recovery code to keep offline.</p>
     <button class="btn" id="vOn" ${S.sync&&S.sync.token?'':'disabled'}>Turn on encryption</button>${S.sync&&S.sync.token?'':'<p class="note">Connect your private repo first.</p>'}`}</div>`}
 function bindVault(){
   if($('vOn'))$('vOn').onclick=vaultEnable;
-  if($('vAddPk'))$('vAddPk').onclick=async()=>{try{const keys=JSON.parse(JSON.stringify(V.env.keys));await addPasskeyEntry(keys);V.env.keys=keys;await persist();toast('Face ID / fingerprint added for '+deviceLabel());closeAll();setTimeout(openSettings,60)}catch(e){toast(e.message==='noprf'?'This browser can’t use passkeys for encryption':'Not added ('+(e.message||e.name)+')')}};
+  if($('vLock'))$('vLock').onclick=async()=>{await trustForget();location.reload()};
+  if($('vAddPk'))$('vAddPk').onclick=async()=>{if(!needRaw())return;try{const keys=JSON.parse(JSON.stringify(V.env.keys));await addPasskeyEntry(keys);V.env.keys=keys;await persist();toast('Face ID / fingerprint added for '+deviceLabel());closeAll();setTimeout(openSettings,60)}catch(e){toast(e.message==='noprf'?'This browser can’t use passkeys for encryption':'Not added ('+(e.message||e.name)+')')}};
   document.querySelectorAll('[data-vrm]').forEach(b=>b.onclick=async()=>{if(!confirm('Remove this passkey? You can still unlock with your recovery code and other devices.'))return;V.env.keys=V.env.keys.filter(k=>k.cred!==b.dataset.vrm);await persist();closeAll();setTimeout(openSettings,60)});
-  if($('vNewCode'))$('vNewCode').onclick=async()=>{const code=newRecoveryCode();const e=await recoveryEntry(code);vaultSheet({title:'New recovery code',code,
+  if($('vNewCode'))$('vNewCode').onclick=async()=>{if(!needRaw())return;const code=newRecoveryCode();const e=await recoveryEntry(code);vaultSheet({title:'New recovery code',code,
     note:'The old code stops working once you save.',btn:'Save new code',go:async()=>{V.env.keys=V.env.keys.filter(k=>k.type!=='recovery').concat(e);await persist()}})};
-  if($('vSrv'))$('vSrv').onclick=()=>vaultSheet({title:'Key for the briefing job',srv:true,btn:'Done',go:async()=>{}});
-  if($('vOff'))$('vOff').onclick=async()=>{if(!confirm('Turn off encryption? Your holdings will be stored readable on GitHub again.'))return;V.env=null;await persist();toast('Encryption turned off');closeAll()};
+  if($('vSrv'))$('vSrv').onclick=()=>needRaw()&&vaultSheet({title:'Key for the briefing job',srv:true,btn:'Done',go:async()=>{}});
+  if($('vOff'))$('vOff').onclick=async()=>{if(!confirm('Turn off encryption? Your holdings will be stored readable on GitHub again.'))return;await trustForget();V.env=null;await persist();toast('Encryption turned off');closeAll()};
 }
 async function vaultEnable(){
   const H0=S.H;await useRaw(rnd(32));const keys=[];let pk='';
@@ -2463,7 +2480,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventLis
   try{await loadPrices()}catch(e){$('app').innerHTML='<div class="card empty"><h2>No price data yet</h2><p>Run the “Update prices & deploy” workflow in GitHub Actions once.</p></div>';$('liveTxt').textContent='No data';window.nexusReady='no-prices';return}
   $('liveTxt').textContent='Prices '+new Date(S.P.ts*1000).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'});
   let src=await loadHoldings();
-  if(src==='locked'){await lockScreen();S.H=await unseal(V.env);src='unlocked'}
+  if(src==='locked'){if(!await trustUnlock(V.env))await lockScreen();S.H=await unseal(V.env);src='unlocked'}
   if(!src){emptyState();window.nexusReady='no-holdings';return}
   build();render();
   goldLoad().then(()=>{build();render();window.nexusReady=true});
