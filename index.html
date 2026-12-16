@@ -777,7 +777,6 @@ function lockScreen(){return new Promise(res=>{const env=V.env,pk=env.keys.some(
   const el=document.createElement('div');el.id='lock';el.innerHTML=`<div class="lockbox card glow">
     <img src="icon.svg" width="54" height="54" alt=""><h2>Portfolio locked</h2><p class="mut">Your data is encrypted. ${pk?'Unlock with Face ID, Touch ID, fingerprint or your device PIN.':'Unlock with your recovery code.'}</p>
     ${pk?`<button class="btn" id="lkPk" style="width:100%;margin-top:10px">Unlock</button>`:''}
-    <label class="lktrust"><input type="checkbox" id="lkTrust" checked> Keep unlocked on this ${esc(deviceLabel()==='This device'?'device':deviceLabel())} for ${TRUST_DAYS} days</label>
     <details ${pk?'':'open'} style="margin-top:10px"><summary class="mut" style="cursor:pointer">Use recovery code</summary>
       <form id="lkF" class="form" style="margin-top:10px"><input type="text" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"><button class="btn ghost" type="submit">Unlock with code</button></form></details>
     <p class="note" id="lkMsg" style="min-height:1.2em"></p></div>`;document.body.appendChild(el);document.body.classList.add('locked');
@@ -792,7 +791,7 @@ function vaultCard(){const on=!!V.env,keys=on?V.env.keys:[],pks=keys.filter(k=>k
   return `<div class="card"><h2 style="margin-bottom:6px">Encryption</h2>${on?`<p class="mut" style="font-size:13px;margin:0 0 10px">On · your holdings are stored encrypted on GitHub and on this device.</p>
     <div class="mv" style="grid-template-columns:minmax(0,1fr) auto">${pks.map(k=>`<div class="nm">Passkey · ${esc(k.label||'device')}<small>added ${esc(k.added||'')}</small></div><div class="r"><button class="chip" data-vrm="${esc(k.cred)}">Remove</button></div>`).join('')}
       <div class="nm">Recovery code<small>added ${esc((keys.find(k=>k.type==='recovery')||{}).added||'')}</small></div><div class="r"><button class="chip" id="vNewCode">Replace</button></div></div>
-    <p class="note" style="margin-top:10px">${V.trustUntil?`This device opens without Face ID until ${new Date(V.trustUntil).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}.`:'This device asks for Face ID / fingerprint each time it opens.'}</p>
+    <p class="note" style="margin-top:10px">Asks for Face ID / fingerprint each time the dashboard opens, and again after 10 minutes in the background.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn ghost" id="vLock">🔒 Lock now</button>${hasWebAuthn()?'<button class="btn" id="vAddPk">Add Face ID / fingerprint on this device</button>':''}<button class="btn ghost" id="vSrv">Key for GitHub secret</button><button class="btn danger" id="vOff">Turn off</button></div>`
   :`<p class="mut" style="font-size:13px;margin:0 0 10px">Encrypt your holdings before they leave this device, unlocked with Face ID, Touch ID or fingerprint. GitHub then only stores scrambled data. You'll also get a recovery code to keep offline.</p>
     <button class="btn" id="vOn" ${S.sync&&S.sync.token?'':'disabled'}>Turn on encryption</button>${S.sync&&S.sync.token?'':'<p class="note">Connect your private repo first.</p>'}`}</div>`}
@@ -2480,7 +2479,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventLis
   try{await loadPrices()}catch(e){$('app').innerHTML='<div class="card empty"><h2>No price data yet</h2><p>Run the “Update prices & deploy” workflow in GitHub Actions once.</p></div>';$('liveTxt').textContent='No data';window.nexusReady='no-prices';return}
   $('liveTxt').textContent='Prices '+new Date(S.P.ts*1000).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'});
   let src=await loadHoldings();
-  if(src==='locked'){if(!await trustUnlock(V.env))await lockScreen();S.H=await unseal(V.env);src='unlocked'}
+  if(src==='locked'){await trustForget();await lockScreen();S.H=await unseal(V.env);src='unlocked'}
   if(!src){emptyState();window.nexusReady='no-holdings';return}
   build();render();
   goldLoad().then(()=>{build();render();window.nexusReady=true});
