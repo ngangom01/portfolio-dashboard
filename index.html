@@ -2449,7 +2449,13 @@ ${hk.length?`<p style="font-size:14px;background:#fff7e0;padding:10px 12px;borde
     netWorth:r2(total),week:{eur:r2(weekE),pct:r4(weekP)},day:{eur:r2(dayE),pct:r4(dayP)},
     parts:{stocks:{eur:r2(eqV),weekPct:r4(eqW.p)},crypto:{eur:r2(crV),weekPct:r4(crW.p)},gold:{eur:r2(g?g.eur:0),weekPct:r4(gW.p)},cash:{eur:r2(cash)}},
     investments:{eur:r2(M.invested),weekPct:r4(invW.p)},benchmark:{name:bName,weekPct:r4(bW)},
-    notes:NOTES.map(x=>({title:x.title,body:x.body,say:x.say,kind:x.k})),alerts:ALERTS,alertIds:ALERTS.map(a=>a.id).join('|'),best,worst,drivers,signals:sig,concentration:conc,deposits:deps,cashDue:due,speech,text:lines.join('\n'),html,subject:`Portfolio ${fmtE(total)} · ${P(weekP,1)} this week`}
+    notes:NOTES.map(x=>({title:x.title,body:x.body,say:x.say,kind:x.k})),alerts:ALERTS,alertIds:ALERTS.map(a=>a.id).join('|'),
+    tg:[`<b>Portfolio</b> · ${esc(when)}`,'',`Net worth <b>${E(total)}</b>`,`Week ${SE(weekE)} (${P(weekP,2)}) · today ${P(dayP,2)}`,'',
+      ...rows.map(r=>`${r[0]}: ${E(r[1])}${r[2].p==null?'':` · ${P(r[2].p,1)}`}`),`vs ${esc(bName)}: ${P(bW,1)} this week`,
+      ...(ALERTS.length?['','🔔 <b>Alerts</b>',...ALERTS.map(a=>'• '+esc(a.text))]:[]),
+      '',`▲ ${best.filter(x=>x.pct>0).map(x=>`${esc(x.name)} ${P(x.pct,0)}`).join(', ')||'—'}`,`▼ ${worst.filter(x=>x.pct<0).map(x=>`${esc(x.name)} ${P(x.pct,0)}`).join(', ')||'—'}`,
+      ...(NOTES.length?['','💡 <b>Worth your attention</b>',...NOTES.map((x,i)=>`${i+1}. ${esc(x.title)}`),'<i>/analysis for details</i>']:[])].join('\n'),
+    tgAnalysis:NOTES.length?['<b>Analyst\'s notes</b>',...NOTES.map((x,i)=>`\n<b>${i+1}. ${esc(x.title)}</b>\n${esc(x.body)}`),'\n<i>Observations from your own data, not investment or tax advice.</i>'].join('\n'):'Nothing clears the bar right now: no outsized risks, tax points or trend breaks worth your time.',best,worst,drivers,signals:sig,concentration:conc,deposits:deps,cashDue:due,speech,text:lines.join('\n'),html,subject:`Portfolio ${fmtE(total)} · ${P(weekP,1)} this week`}
 }
 if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 (async function boot(){
