@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-jgexM+z3QIGvptA7JhtWUp1wPhI5St+FRyltk+OB1+s='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-gr8VLsNZtGOdj1+XrO7trUJdOz9Kb+7A6+u+Tn5iFnE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050810">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2228,7 +2228,13 @@ function openGoldConn(){
 function emptyState(){
   $('app').innerHTML=`<div class="card empty"><h2>Connect your holdings</h2><p>Your positions and prices are private and are not readable on this public site and are not stored on this public site. Connect the private GitHub repo that holds <code>holdings.json</code>, or import the file on this device.</p>
   <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="eConnect">Connect private repo</button><label class="btn ghost">Import holdings.json<input type="file" id="eImp" accept=".json" hidden></label></div></div>`;
-  $('eConnect').onclick=()=>{S.H={version:2,snapshotDate:'2026-05-27',accounts:[],cashEUR:{},positions:[]};openSettings()};
+  $('eConnect').onclick=()=>{const m=$('modal');m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>Connect your private repo</h2>
+    <form class="form" id="eSync" style="margin-top:10px"><p class="note" style="margin-top:0">The access key is stored only on this device.</p>
+    <div class="row2"><label>GitHub user<input type="text" name="owner" value="${esc(S.sync?.owner||'')}" autocapitalize="off" autocorrect="off" placeholder="your GitHub username"></label><label>Private repo<input type="text" name="repo" value="${esc(S.sync?.repo||'portfolio-data')}" autocapitalize="off" autocorrect="off"></label></div>
+    <div class="row2"><label>File<input type="text" name="path" value="${esc(S.sync?.path||'holdings.json')}" autocapitalize="off"></label><label>Access key<input type="password" name="token" placeholder="github_pat_…" autocomplete="off"></label></div>
+    <div style="display:flex;gap:8px"><button class="btn" type="submit">Connect & load</button></div></form>`;m.classList.add('on');$('scrim').classList.add('on');sheetOpened();$('mx').onclick=closeAll;
+    $('eSync').onsubmit=e=>{e.preventDefault();const f=e.target,tok=f.token.value.trim();if(!f.owner.value.trim()||!f.repo.value.trim()||!tok){toast('Fill in user, repo and access key');return}
+      save('sync',{owner:f.owner.value.trim(),repo:f.repo.value.trim(),path:f.path.value.trim()||'holdings.json',token:tok});location.reload()}};
   $('eImp').onchange=async e=>{try{S.H=JSON.parse(await e.target.files[0].text());await storeLocal();location.reload()}catch(err){toast('Could not read that file')}};
 }
 
