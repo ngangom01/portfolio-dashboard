@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Build data/prices.json for the portfolio dashboard (runs in GitHub Actions every ~15 min).
+"""Build the price files for the portfolio dashboard (runs in GitHub Actions every ~15 min).
 
 Symbols come from:
-  * data/universe.json            (public list of Yahoo symbols, no amounts)
-  * the private holdings repo     (optional: secrets DATA_REPO=owner/repo and DATA_TOKEN)
+  * the private holdings repo (secrets DATA_REPO=owner/repo, DATA_TOKEN; decrypted with NEXUS_DATA_KEY)
+  * if that can't be read: the symbols priced last time
   * benchmarks below
+With NEXUS_DATA_KEY set, every output file is encrypted (data/*.bin: "NXP1" + 12-byte IV + AES-256-GCM of the
+zlib-compressed JSON, key = HKDF-SHA256(data key, info "nexus-prices-v1")), so the public site shows no symbols.
+The run log on GitHub (public for this repo) never names a symbol; details go into the encrypted log.
 
 For each symbol: 5 years of daily closes (full fetch once a day, small 5-day top-up otherwise),
 5 days of 15-minute bars, last price, previous close, 52-week range, currency, name, type.
@@ -27,9 +30,58 @@ FULL_EVERY = 20 * 3600          # re-download 5y history at most every 20 h
 LOG = []
 
 
-def log(m):
+def log(m, private=None):
+    """m goes into the data file's log; the public Actions log gets `private` instead when given ('' = nothing)."""
     LOG.append(m)
-    print(m, flush=True)
+    if private is None or not KEY:
+        print(m, flush=True)
+    elif private:
+        print(private, flush=True)
+
+
+def _data_key():
+    import base64 as b
+    k = os.environ.get("NEXUS_DATA_KEY", "").strip()
+    return b.b64decode(k) if k else None
+
+
+DK = _data_key()
+KEY = None
+if DK:
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    KEY = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"nexus-prices-v1").derive(DK)
+MAGIC = b"NXP1"
+
+
+def enc_bytes(obj):
+    import zlib
+    iv = os.urandom(12)
+    return MAGIC + iv + AESGCM(KEY).encrypt(iv, zlib.compress(json.dumps(obj, separators=(",", ":")).encode(), 9), None)
+
+
+def dec_bytes(b):
+    import zlib
+    if b[:4] != MAGIC:
+        raise ValueError("not an encrypted price file")
+    return json.loads(zlib.decompress(AESGCM(KEY).decrypt(b[4:16], b[16:], None)))
+
+
+def write_data(name, obj):
+    """data/<name>.bin (encrypted) when the key is set, else data/<name>.json; the other variant is removed."""
+    js, bn = os.path.join(DATA, name + ".json"), os.path.join(DATA, name + ".bin")
+    if KEY:
+        with open(bn, "wb") as f:
+            f.write(enc_bytes(obj))
+        if os.path.exists(js):
+            os.remove(js)
+        return bn
+    with open(js, "w") as f:
+        json.dump(obj, f, separators=(",", ":"))
+    if os.path.exists(bn):
+        os.remove(bn)
+    return js
 
 
 _cj = http.cookiejar.CookieJar()
@@ -124,6 +176,11 @@ def private_symbols():
         j = json.loads(get(f"https://api.github.com/repos/{repo}/contents/{path}",
                            headers={"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json"}))
         h = json.loads(base64.b64decode(j["content"]).decode("utf-8"))
+        if h.get("nexus") == "enc-v1":
+            if not DK:
+                log("holdings are encrypted: add the NEXUS_DATA_KEY secret")
+                return []
+            h = json.loads(AESGCM(DK).decrypt(base64.b64decode(h["iv"]), base64.b64decode(h["ct"]), None))
         syms = [p["symbol"] for p in h.get("positions", []) if p.get("symbol") and not p.get("closed") and not p.get("manual")]
         log(f"private repo: {len(syms)} symbols")
         return syms
@@ -135,6 +192,13 @@ def private_symbols():
 def previous():
     url = os.environ.get("PAGES_URL", "").rstrip("/")
     if url:
+        if KEY:
+            try:
+                req = urllib.request.Request(url + "/data/prices.bin?t=" + str(NOW), headers=UA)
+                with _op.open(req, timeout=40) as r:
+                    return dec_bytes(r.read())
+            except Exception as e:
+                log(f"previous prices.bin not available ({e})")
         try:
             return json.loads(get(url + "/data/prices.json?t=" + str(NOW), timeout=40))
         except Exception as e:
@@ -196,7 +260,7 @@ def build_symbol(sym, old, full):
         if ts:
             o["i"] = {"t0": ts[0], "dt": [(b - a) // 60 for a, b in zip(ts, ts[1:])], "c": cs}
     except Exception as e:
-        log(f"intraday {sym}: {e}")
+        log(f"intraday {sym}: {e}", "an intraday fetch failed")
         if old and old.get("i"):
             o["i"] = old["i"]
     return o
@@ -223,23 +287,31 @@ def write_split(out):
             lat[kind][s] = meta
     blob = json.dumps(hist, separators=(",", ":"), sort_keys=True)
     v = hashlib.sha1(blob.encode()).hexdigest()[:12]
-    with open(os.path.join(DATA, "history.json"), "w") as f:
-        f.write(blob)
+    hp = write_data("history", hist)
     lat.update({"ts": out["ts"], "full": out["full"], "bench": out["bench"], "log": out["log"], "histV": v})
-    with open(os.path.join(DATA, "latest.json"), "w") as f:
-        json.dump(lat, f, separators=(",", ":"))
-    log(f"split: history {len(blob)//1024} KB (v {v}), latest {os.path.getsize(os.path.join(DATA, 'latest.json'))//1024} KB")
+    lp = write_data("latest", lat)
+    log(f"split: history {os.path.getsize(hp)//1024} KB (v {v}), latest {os.path.getsize(lp)//1024} KB"
+        + (" (encrypted)" if KEY else ""))
 
 
 def main():
     os.makedirs(DATA, exist_ok=True)
-    try:
-        with open(os.path.join(DATA, "universe.json")) as f:
-            uni = json.load(f).get("symbols", [])
-    except Exception:
-        uni = []
-    syms = list(dict.fromkeys([s.strip() for s in uni + private_symbols() if s and s.strip()]))
+    if KEY and os.path.exists(os.path.join(DATA, "universe.json")):
+        os.remove(os.path.join(DATA, "universe.json"))   # never publish the symbol list alongside encrypted prices
+    uni = []
+    if not KEY:   # legacy public list, only without encryption
+        try:
+            with open(os.path.join(DATA, "universe.json")) as f:
+                uni = json.load(f).get("symbols", [])
+        except Exception:
+            pass
     prev = previous()
+    mine = private_symbols()
+    if not mine and not uni:
+        mine = [k for k in prev.get("q", {}) if k not in BENCH]
+        if mine:
+            log(f"using the {len(mine)} symbols priced last time")
+    syms = list(dict.fromkeys([s.strip() for s in uni + mine if s and s.strip()]))
     full = NOW - int(prev.get("full", 0) or 0) > FULL_EVERY
     log(f"{len(syms)} holdings symbols, {'full' if full else 'incremental'} fetch")
     q, oldq = {}, prev.get("q", {})
@@ -247,7 +319,7 @@ def main():
         try:
             q[s] = build_symbol(s, oldq.get(s), full or s not in oldq)
         except Exception as e:
-            log(f"FAILED {s}: {e}")
+            log(f"FAILED {s}: {e}", "FAILED: one symbol (details in the encrypted log)")
             if s in oldq:
                 q[s] = oldq[s]
         time.sleep(0.25)
@@ -264,11 +336,10 @@ def main():
         time.sleep(0.25)
     out = {"ts": NOW, "full": NOW if full else prev.get("full", NOW), "bench": BENCH,
            "q": q, "fx": fx, "log": LOG[-40:]}
-    with open(OUT, "w") as f:
-        json.dump(out, f, separators=(",", ":"))
+    write_data("prices", out)
     write_split(out)
     ok = sum(1 for s in syms if s in q)
-    log(f"wrote {OUT}: {ok}/{len(syms)} holdings, {len(fx)} fx")
+    log(f"wrote prices: {ok}/{len(syms)} holdings, {len(fx)} fx")
     if syms and ok == 0:
         sys.exit(1)
 

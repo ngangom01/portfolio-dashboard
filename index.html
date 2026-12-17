@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-jgexM+z3QIGvptA7JhtWUp1wPhI5St+FRyltk+OB1+s='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050810">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -9,7 +10,7 @@
 <title>Nexus · Portfolio</title>
 <meta name="claude:search" content="A dark, futuristic stock portfolio dashboard in euros. It shows total value, daily and period returns against a benchmark, holdings grouped by account or asset type, momentum and weakness signals, a heatmap, and risk figures such as volatility, drawdown and correlation. Similar to a personal wealth tracker or a trading terminal overview.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="Portfolio">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,7 +22,7 @@
   aurum:'family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&family=Cormorant+Garamond:wght@500;600;700'};F.light=F.nexus;
   window.fontsFor=t=>{const l=document.getElementById('fontcss'),h='https://fonts.googleapis.com/css2?'+(F[t]||F.nexus)+'&display=swap';if(l&&l.href!==h)l.href=h};
   let t='nexus';try{t=JSON.parse(localStorage.getItem('nexus.theme'))||'nexus'}catch(e){}fontsFor(t)})();</script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="vendor/chart.umd-4.4.1.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
 <style>
 /* ============ theme tokens (same variable names as the Aurum gold dashboard, so the two can merge) ============ */
 :root{
@@ -512,10 +513,10 @@ const INST=[[/trade ?republic|kinderdepot/i,'traderepublic.com'],[/scalable/i,'w
 function instDomain(...names){for(const n of names){if(!n)continue;for(const [re,d] of INST)if(re.test(n))return d}return null}
 const initials=n=>String(n||'?').replace(/[^A-Za-z0-9 ]/g,' ').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
 function instLogo(name,extra,size=20){if(!S.logos)return '';const d=(extra&&extra.domain)||instDomain(name,extra&&extra.bank,extra&&extra.broker);if(!d)return '';
-  return `<span class="ilogo" style="--sz:${size}px" aria-hidden="true"><b>${esc(initials(name))}</b><img src="${d.startsWith('g:')?'https://www.google.com/s2/favicons?sz=64&domain='+encodeURIComponent(d.slice(2)):'https://icons.duckduckgo.com/ip3/'+encodeURIComponent(d)+'.ico'}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`}
+  return `<span class="ilogo" style="--sz:${size}px" aria-hidden="true"><b>${esc(initials(name))}</b><img src="${d.startsWith('g:')?'https://www.google.com/s2/favicons?sz=64&domain='+encodeURIComponent(d.slice(2)):'https://icons.duckduckgo.com/ip3/'+encodeURIComponent(d)+'.ico'}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>`}
 const accLogo=(name,size)=>instLogo(name,accInfo(name),size);
 const COIN_ICONS=new Set('btc eth bnb link ltc doge ada xrp sol dot matic usdt usdc trx avax xlm atom etc bch xmr uni aave algo vet fil icp near shib dai'.split(' '));
-function coinBadge(code,col){const c=String(code).toLowerCase();return `<span class="coin" style="background:${col}"><b>${esc(String(code).slice(0,4))}</b>${S.logos&&COIN_ICONS.has(c)?`<img src="https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/${c}.svg" alt="" loading="lazy" onerror="this.remove()">`:''}</span>`}
+function coinBadge(code,col){const c=String(code).toLowerCase();return `<span class="coin" style="background:${col}"><b>${esc(String(code).slice(0,4))}</b>${S.logos&&COIN_ICONS.has(c)?`<img src="https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/${c}.svg" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}</span>`}
 /* ====================================================================== series helpers */
 const _ser={};
 function unpack(o){const d=[],c=[];if(!o||!o.c)return {d,c};let x=o.d0;for(let i=0;i<o.c.length;i++){if(i)x+=o.dd[i-1];d.push(x);c.push(o.c[i])}return {d,c}}
@@ -689,11 +690,22 @@ function perfSeries(per){
 }
 
 /* ====================================================================== data loading */
+/* Price files are encrypted when the updater has your data key (data/*.bin = "NXP1" + IV + AES-GCM of zlib JSON,
+   key = HKDF-SHA256(data key, "nexus-prices-v1")), so the public site never lists what you hold. */
+let _pxk=null;
+async function pxKey(){if(_pxk)return _pxk;const raw=V.raw||(window.__nxk?fromB64(window.__nxk):null);if(!raw)return null;
+  const k=await crypto.subtle.importKey('raw',raw,'HKDF',false,['deriveKey']);
+  _pxk=await crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(0),info:TE.encode('nexus-prices-v1')},k,{name:'AES-GCM',length:256},false,['decrypt']);return _pxk}
+async function getEnc(url,opt){const r=await fetch(url,opt);if(!r.ok)return null;const b=new Uint8Array(await r.arrayBuffer());
+  if(String.fromCharCode(...b.subarray(0,4))!=='NXP1')throw new Error('bad price file');const k=await pxKey();if(!k)throw new Error('nokey');
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(4,16)},k,b.subarray(16));
+  return new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('deflate'))).json()}
 async function loadPrices(){
-  // small latest.json every time; the 5-year history only when its version changes (cached by the browser and offline cache)
-  let L=null;try{const r=await fetch('data/latest.json?t='+Date.now(),{cache:'no-store'});if(r.ok)L=await r.json()}catch(e){}
+  // small latest file every time; the 5-year history only when its version changes (cached by the browser and offline cache)
+  let L=null,enc=false;try{L=await getEnc('data/latest.bin?t='+Date.now(),{cache:'no-store'});enc=!!L}catch(e){if(e.message==='nokey')throw e}
+  if(!L){try{const r=await fetch('data/latest.json?t='+Date.now(),{cache:'no-store'});if(r.ok)L=await r.json()}catch(e){}}
   if(!L||!L.histV){const r=await fetch('data/prices.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('prices '+r.status);S.P=await r.json();for(const k in _ser)delete _ser[k];return}
-  if(!S._hist||S._hist.v!==L.histV){const h=await fetch('data/history.json?v='+L.histV);if(!h.ok)throw new Error('history '+h.status);S._hist={v:L.histV,d:await h.json()}}
+  if(!S._hist||S._hist.v!==L.histV){const d=enc?await getEnc('data/history.bin?v='+L.histV):await fetch('data/history.json?v='+L.histV).then(h=>h.ok?h.json():null);if(!d)throw new Error('history missing');S._hist={v:L.histV,d}}
   const H=S._hist.d,merge=(m,h)=>{const o={...m};delete o.last;const l=m.last;
     if(h&&h.c&&h.c.length){o.d0=h.d0;o.dd=h.dd.slice();o.c=h.c.slice();if(l&&l.d>h.dl){o.dd.push(l.d-h.dl);o.c.push(l.c)}}
     else if(l){o.d0=l.d;o.dd=[];o.c=[l.c]}else{o.d0=0;o.dd=[];o.c=[]}return o};
@@ -1561,7 +1573,7 @@ function openSettings(focusSym){
     <td><input data-f="realizedEUR" class="n" type="number" step="any" value="${p.realizedEUR??''}" style="width:90px"></td>
     <td style="white-space:nowrap"><button class="iconbtn edf" title="Edit all details" style="width:30px;height:30px;display:inline-grid">✎</button> <button class="iconbtn del" title="Remove" style="width:30px;height:30px;display:inline-grid">✕</button></td></tr>`;
   m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>Holdings & settings</h2>
-  <p class="note" style="margin-top:6px">Use “+ Add holding” or ✎ for the full form (buy price, date, notes). Assign each holding to its brokerage account here. Leave Shares empty to work them out from the ${esc(H.snapshotDate)} value; type the exact count from your broker to be precise. New symbols are priced after the next update (add them to <code>data/universe.json</code> or set the DATA_REPO secret).</p>
+  <p class="note" style="margin-top:6px">Use “+ Add holding” or ✎ for the full form (buy price, date, notes). Assign each holding to its brokerage account here. Leave Shares empty to work them out from the ${esc(H.snapshotDate)} value; type the exact count from your broker to be precise. New symbols are priced automatically by the next price update (about 15 minutes after you save).</p>
   <div class="toolbar mt"><b style="font-size:12px">Bulk:</b> <input id="bulkAcc" list="accList" placeholder="Account name" style="width:170px"><button class="btn ghost" id="bulkSet">Set account for ticked rows</button>
     <button class="btn ghost" id="addRow">+ Add holding</button></div>
   <datalist id="accList">${accs.map(a=>`<option value="${esc(a)}">`).join('')}</datalist>
@@ -1659,7 +1671,7 @@ function openForm(id,asWatch){
   m.classList.add('on');$('scrim').classList.add('on');sheetOpened();$('mx').onclick=closeAll;$('fBack').onclick=()=>{closeAll();openSettings()};
   const f=$('hf');
   const info=()=>{const sym=f.symbol.value.trim().toUpperCase();const q=S.P.q[sym];
-    $('symInfo').innerHTML=!sym?'':q?`<span class="up">✓ Priced:</span> ${esc(q.n)} · ${esc(q.x||'')} · last ${fmtN(q.p,2)} ${esc(q.cur)}`:'<span style="color:var(--warn)">Not priced yet.</span> It gets prices on the next update if the DATA_TOKEN secret is set, otherwise add it to data/universe.json.';
+    $('symInfo').innerHTML=!sym?'':q?`<span class="up">✓ Priced:</span> ${esc(q.n)} · ${esc(q.x||'')} · last ${fmtN(q.p,2)} ${esc(q.cur)}`:'<span style="color:var(--warn)">Not priced yet.</span> Save it; the next price update (about 15 minutes) picks it up.';
     if(q&&!f.name.value)f.name.placeholder=q.n;if(q&&!f.avgPrice.value&&q.cur)f.priceCcy.value=q.cur};
   f.symbol.oninput=info;info();
   const mt=()=>{$('manF').style.display=f.manual.checked?'':'none';$('symInfo').style.display=f.manual.checked?'none':''};f.manual.onchange=mt;mt();
@@ -2214,10 +2226,10 @@ function openGoldConn(){
 }
 
 function emptyState(){
-  $('app').innerHTML=`<div class="card empty"><h2>Connect your holdings</h2><p>Prices are live, but your positions are private and are not stored on this public site. Connect the private GitHub repo that holds <code>holdings.json</code>, or import the file on this device.</p>
+  $('app').innerHTML=`<div class="card empty"><h2>Connect your holdings</h2><p>Your positions and prices are private and are not readable on this public site and are not stored on this public site. Connect the private GitHub repo that holds <code>holdings.json</code>, or import the file on this device.</p>
   <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="eConnect">Connect private repo</button><label class="btn ghost">Import holdings.json<input type="file" id="eImp" accept=".json" hidden></label></div></div>`;
   $('eConnect').onclick=()=>{S.H={version:2,snapshotDate:'2026-05-27',accounts:[],cashEUR:{},positions:[]};openSettings()};
-  $('eImp').onchange=async e=>{try{S.H=JSON.parse(await e.target.files[0].text());await storeLocal();build();render()}catch(err){toast('Could not read that file')}};
+  $('eImp').onchange=async e=>{try{S.H=JSON.parse(await e.target.files[0].text());await storeLocal();location.reload()}catch(err){toast('Could not read that file')}};
 }
 
 /* ====================================================================== boot */
@@ -2473,14 +2485,15 @@ ${hk.length?`<p style="font-size:14px;background:#fff7e0;padding:10px 12px;borde
       ...(NOTES.length?['','💡 <b>Worth your attention</b>',...NOTES.map((x,i)=>`${i+1}. ${esc(x.title)}`),'<i>/analysis for details</i>']:[])].join('\n'),
     tgAnalysis:NOTES.length?['<b>Analyst\'s notes</b>',...NOTES.map((x,i)=>`\n<b>${i+1}. ${esc(x.title)}</b>\n${esc(x.body)}`),'\n<i>Observations from your own data, not investment or tax advice.</i>'].join('\n'):'Nothing clears the bar right now: no outsized risks, tax points or trend breaks worth your time.',best,worst,drivers,signals:sig,concentration:conc,deposits:deps,cashDue:due,speech,text:lines.join('\n'),html,subject:`Portfolio ${fmtE(total)} · ${P(weekP,1)} this week`}
 }
+document.addEventListener('error',e=>{const t=e.target;if(t&&t.tagName==='IMG'&&t.closest('.ilogo,.coin'))t.remove()},true);
 if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 (async function boot(){
   setTheme(S.theme);
-  try{await loadPrices()}catch(e){$('app').innerHTML='<div class="card empty"><h2>No price data yet</h2><p>Run the “Update prices & deploy” workflow in GitHub Actions once.</p></div>';$('liveTxt').textContent='No data';window.nexusReady='no-prices';return}
-  $('liveTxt').textContent='Prices '+new Date(S.P.ts*1000).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'});
   let src=await loadHoldings();
   if(src==='locked'){await trustForget();await lockScreen();S.H=await unseal(V.env);src='unlocked'}
   if(!src){emptyState();window.nexusReady='no-holdings';return}
+  try{await loadPrices()}catch(e){$('app').innerHTML=e.message==='nokey'?'<div class="card empty"><h2>Prices are encrypted</h2><p>Connect your private data repo and unlock with Face ID / fingerprint or your recovery code to see them.</p></div>':'<div class="card empty"><h2>No price data yet</h2><p>Run the “Update prices & deploy” workflow in GitHub Actions once.</p></div>';$('liveTxt').textContent='No data';window.nexusReady='no-prices';return}
+  $('liveTxt').textContent='Prices '+new Date(S.P.ts*1000).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'});
   build();render();
   goldLoad().then(()=>{build();render();window.nexusReady=true});
   loadNW().then(()=>{if(S.page==='overview'&&NW.points)render()});
