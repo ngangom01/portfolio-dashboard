@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-gr8VLsNZtGOdj1+XrO7trUJdOz9Kb+7A6+u+Tn5iFnE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-qeE5t04apnk50lEEFkuKEyyLCELQ15R6eeg2tGWMv6o='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050810">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -323,6 +323,21 @@ table.h tr.tot td{font-weight:800;border-top:1px solid var(--line);background:va
   #pg-holdings .tbl-wrap,#pg-realised .tbl-wrap{display:none}.tcards{display:block}
   .drawer,.modal{padding-bottom:110px}
   .modal{inset:0;transform:none;width:100vw;max-height:none;height:100%;border-radius:0;border:0}
+  /* keep sheet content out from under the status bar (iOS blurs whatever is drawn there) */
+  .drawer,.modal{padding-top:calc(env(safe-area-inset-top) + 16px);overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .modal>.x,.drawer>.x,.drawer .dhead .x{display:none}   /* the floating Close button replaces the corner ✕ */
+  /* More: a bottom sheet instead of a full screen */
+  .modal.more{inset:auto 0 0 0;height:auto;max-height:86vh;border-radius:22px 22px 0 0;border-top:1px solid var(--line);
+    padding:10px 16px calc(env(safe-area-inset-bottom) + 18px);animation:sheetUp .28s cubic-bezier(.2,.8,.2,1)}
+  .modal.more::before{content:"";display:block;width:38px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
+  .modal.more h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:0 4px 8px}
+  body.sheet-open.more-open .sheet-x{display:none}
+  .modal.more .morelist{gap:0;background:var(--soft);border:1px solid var(--line2);border-radius:16px;overflow:hidden;margin-top:0}
+  .modal.more .morelist button{background:none;border:0;border-radius:0;border-bottom:1px solid var(--line2);padding:13px 14px;min-height:56px}
+  .modal.more .morelist button:last-child{border-bottom:0}
+  .modal.more .morelist button.on{background:rgba(var(--acc-rgb),.10)}
+  .modal.more .morelist button::after{content:"›";margin-left:auto;color:var(--muted);font-size:20px;font-weight:400}
+  .modal.more .mi{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(var(--acc-rgb),.14);color:var(--acc)}
   body.sheet-open .sheet-x{display:flex;position:fixed;left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));z-index:80;
     align-items:center;gap:8px;padding:0 26px;height:52px;border-radius:999px;border:1px solid rgba(var(--acc-rgb),.5);
     background:color-mix(in srgb,var(--surface2) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:var(--text);
@@ -362,6 +377,8 @@ footer{margin-top:40px;color:var(--faint);font-size:12px;line-height:1.6}
 .morelist button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--soft);border:1px solid var(--line2);border-radius:14px;padding:14px;color:var(--text);font:600 15px var(--sans);cursor:pointer}
 .morelist button small{display:block;font:400 12px var(--sans);color:var(--muted);margin-top:2px}
 .morelist button.on{border-color:rgba(var(--acc-rgb),.6)}
+.mi{display:none}
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
 @media (max-width:640px){.nwleg{grid-template-columns:repeat(2,minmax(0,1fr))!important}.seg button{padding:6px 8px}.wrap{padding-left:12px;padding-right:12px}.g2{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ret-strip{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.ret{padding:7px}.ret b{font-size:14px}.health{flex-direction:column}
   .bar-row{grid-template-columns:100px minmax(0,1fr) 92px}.card{padding:14px}.treemap{height:340px}.dstat{grid-template-columns:repeat(2,minmax(0,1fr))}.row2{grid-template-columns:1fr}}
@@ -942,7 +959,7 @@ function miniUpdate(){const M=S.M;if(!M)return;let b=$('mini');if(!b){b=document
   const dayE=M.pos.reduce((s,p)=>s+p.dayE,0)+(M.gold?M.gold.dayEUR||0:0),prev=M.total-dayE,inv=S.heroView==='inv';
   const v=inv?M.invested:M.total,dE=inv?M.ok.reduce((s,p)=>s+p.dayE,0):dayE,dP=(v-dE)?dE/(v-dE):0;
   b.innerHTML=`<span class="mut">${inv?'Investments':'Net worth'}</span><b class="num mv1">${fmtE(v)}</b><span class="num mv1 ${cls(dE)}">${dE>=0?'▲':'▼'} ${fmtSE(dE)} · ${fmtP(dP,2)}</span>`}
-let miniOn=false;window.addEventListener('scroll',()=>{const b=$('mini');if(!b)return;const on=window.scrollY>260;if(on!==miniOn){miniOn=on;b.classList.toggle('on',on)}},{passive:true});
+let miniOn=false;window.addEventListener('scroll',()=>{const b=$('mini');if(!b||lockY!==null)return;const on=window.scrollY>260;if(on!==miniOn){miniOn=on;b.classList.toggle('on',on)}},{passive:true});
 function rOverview(){
   const M=S.M,el=$('pg-overview'),R=M.risk;
   const dayE=M.ok.reduce((s,p)=>s+p.dayE,0),prev=M.ok.reduce((s,p)=>s+p.prevValue,0);
@@ -1114,12 +1131,14 @@ function perfChart(){
 function bindSyms(root){root.querySelectorAll('[data-id]').forEach(e=>e.addEventListener('click',()=>openDetail(e.dataset.id)))}
 const PAGE_NAMES={overview:'Overview',holdings:'Holdings',crypto:'Crypto',gold:'Gold',cash:'Cash',signals:'Signals',risk:'Performance & risk',allocation:'Allocation',realised:'Income & sales'};
 function go(p){if(!PAGE_NAMES[p])p='overview';S.page=p;save('page',p);if(document.body.classList.contains('sheet-open'))closeAll();render();window.scrollTo({top:0,behavior:'smooth'})}
+const MI={'signals': '<path d="M3 17l5-5 4 4 8-8"/><path d="M14 8h6v6"/>', 'risk': '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', 'allocation': '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>', 'realised': '<path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>', 'set': '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', 'theme': '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'};
+const mIcon=k=>`<span class="mi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${MI[k]}</svg></span>`;
 function openMore(){const m=$('modal');const it=[['signals','Signals','Heatmap, leaders and laggards, unusual moves, watchlist'],['risk','Performance & risk','True return by year and account, volatility, drawdown, correlation'],
   ['allocation','Allocation','Net worth mix, accounts, sectors, regions, currencies'],['realised','Income & sales','Dividends, sales, realised profit (average cost and FIFO)']];
-  m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>More</h2><div class="morelist mt">${it.map(([k,l,d])=>`<button data-mp="${k}" class="${S.page===k?'on':''}"><span>${l}<small>${d}</small></span></button>`).join('')}
-    <button id="mpSet"><span>Holdings &amp; settings<small>Edit holdings, accounts, private sync, theme</small></span></button>
-    <button id="mpTheme"><span>${S.theme==='light'?'Dark theme':'Bright theme'}<small>Switch the look</small></span></button></div>`;
-  m.classList.add('on');$('scrim').classList.add('on');sheetOpened();$('mx').onclick=closeAll;
+  m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>More</h2><div class="morelist mt">${it.map(([k,l,d])=>`<button data-mp="${k}" class="${S.page===k?'on':''}">${mIcon(k)}<span>${l}<small>${d}</small></span></button>`).join('')}
+    <button id="mpSet">${mIcon('set')}<span>Holdings &amp; settings<small>Edit holdings, accounts, private sync, theme</small></span></button>
+    <button id="mpTheme">${mIcon('theme')}<span>${S.theme==='light'?'Dark theme':'Bright theme'}<small>Switch the look</small></span></button></div>`;
+  m.classList.add('on','more');document.body.classList.add('more-open');$('scrim').classList.add('on');sheetOpened();$('mx').onclick=closeAll;
   m.querySelectorAll('[data-mp]').forEach(b=>b.onclick=()=>go(b.dataset.mp));
   $('mpSet').onclick=()=>{closeAll();setTimeout(()=>S.H?openSettings():emptyState(),50)};$('mpTheme').onclick=()=>{closeAll();toggleTheme()}}
 
@@ -1555,8 +1574,11 @@ function openDetail(id){
 }
 /* panels: a big Close button at the bottom on phones, and the phone's back gesture closes them */
 let sheetPushed=false,ignorePop=false;
-function sheetOpened(){document.body.classList.add('sheet-open');if(!sheetPushed){try{history.pushState({sheet:1},'');sheetPushed=true}catch(e){}}}
-function hideSheets(){$('drawer').classList.remove('on');$('modal').classList.remove('on');$('scrim').classList.remove('on');document.body.classList.remove('sheet-open')}
+let lockY=null;
+function lockScroll(){if(lockY!==null)return;lockY=window.scrollY;const b=document.body.style;b.position='fixed';b.top=-lockY+'px';b.left='0';b.right='0';b.width='100%'}
+function unlockScroll(){if(lockY===null)return;const y=lockY;lockY=null;const b=document.body.style;b.position=b.top=b.left=b.right=b.width='';window.scrollTo(0,y)}
+function sheetOpened(){document.body.classList.add('sheet-open');lockScroll();if(!sheetPushed){try{history.pushState({sheet:1},'');sheetPushed=true}catch(e){}}}
+function hideSheets(){$('drawer').classList.remove('on');$('modal').classList.remove('on','more');$('scrim').classList.remove('on');document.body.classList.remove('sheet-open','more-open');unlockScroll()}
 function closeAll(){hideSheets();setTimeout(()=>{if(sheetPushed&&!document.body.classList.contains('sheet-open')){sheetPushed=false;ignorePop=true;history.back()}},0)}
 window.addEventListener('popstate',()=>{if(ignorePop){ignorePop=false;return}if(sheetPushed){sheetPushed=false;hideSheets()}});
 
