@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-1RK/+RVbONo72Jpo9re62v3lKUIYs+sG/qx3xh/vbKE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-PuwAacUpiogyLZu7kjcF2IPpEvWh4MrvDAWsh3i2bzk='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050810">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1893,8 +1893,11 @@ function pensionModel(H,today){
     x.eur=toE(x.val);x.counted=p.kind!=='statutory'&&p.count!==false&&x.eur!=null;return x});
   return {items,eur:items.filter(x=>x.counted).reduce((s,x)=>s+x.eur,0)}}
 
+/* pension providers have their own logos (an "Airbus" broker account is held at Commerzbank, an Airbus pension is Airbus) */
+const PENS_INST=[[/airbus/i,'www.airbus.com'],[/max ?life/i,'g:www.axismaxlife.com'],[/rentenversicherung|\bdrv\b/i,'www.deutsche-rentenversicherung.de']];
+function pensDomain(x){for(const n of [x.provider,x.name])if(n)for(const [re,d] of PENS_INST)if(re.test(n))return d;return instDomain(x.provider,x.name)}
 function pensCard(){const P=S.M.pens||{items:[],eur:0},I=P.items;const dshort=s=>s?fmtDay(isoDay(s),{day:'numeric',month:'short',year:'numeric'}):'—';
-  const head=x=>`<div class="hc-top"><div style="display:flex;align-items:flex-start;min-width:0">${instLogo(x.provider||x.name,x,26)}<div class="hc-name">${esc(x.name)}<small>${esc(x.provider||'')}${x.provider?' · ':''}${esc(x.kindLabel)} · ${esc(x.ccy)}</small></div></div>`;
+  const head=x=>`<div class="hc-top"><div style="display:flex;align-items:flex-start;min-width:0">${instLogo(x.provider||x.name,{domain:pensDomain(x)},26)}<div class="hc-name">${esc(x.name)}<small>${esc(x.provider||'')}${x.provider?' · ':''}${esc(x.kindLabel)} · ${esc(x.ccy)}</small></div></div>`;
   const bar=(f,c='var(--gold)')=>`<div class="track" style="margin-top:10px;height:6px"><div class="fill" style="left:0;width:${Math.max(0,Math.min(100,f*100))}%;background:${c}"></div></div>`;
   const nc=x=>x.counted?'':' · not in net worth';
   const card=x=>{
