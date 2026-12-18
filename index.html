@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-tTtNwrw4HzDB9mg3zJpGK3HojVpeHBQ4LNLq+Xs2Ajo='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-1RK/+RVbONo72Jpo9re62v3lKUIYs+sG/qx3xh/vbKE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050810">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1886,7 +1886,10 @@ function pensionModel(H,today){
       x.rate=p.perYear!=null&&p.perYear!==''?+p.perYear:pts.length>1&&+l.y>+f.y?(+l.p-+f.p)/(+l.y-+f.y):null;
       x.projPts=x.rate!=null&&x.yearsLeft!=null?x.cur+x.rate*x.yearsLeft:null;x.projMonthly=x.projPts!=null?x.projPts*x.rw:null;
       x.val=null;x.sub=l?`${fmtN(x.cur,2)} points · ${l.y}`:'add your points'}
-    else {x.val=p.value!=null&&p.value!==''?+p.value:null;x.asOf=p.updated||null;x.sub=p.updated?'updated '+fmtDay(isoDay(p.updated),{day:'numeric',month:'short',year:'numeric'}):'add the current value'}
+    else {const hs=(p.holdings||[]).filter(h=>h&&h.name);x.hs=hs.map(h=>({...h,val:(+h.units||0)*(+h.price||0)}));
+      x.val=x.hs.length?x.hs.reduce((s,h)=>s+h.val,0):p.value!=null&&p.value!==''?+p.value:null;x.asOf=p.updated||null;
+      x.paidIn=p.paidIn!=null&&p.paidIn!==''?+p.paidIn:null;x.guar=p.guarantee!=null&&p.guarantee!==''?+p.guarantee:null;x.gain=x.val!=null&&x.paidIn?x.val-x.paidIn:null;
+      x.sub=p.updated?'statement '+fmtDay(isoDay(p.updated),{day:'numeric',month:'short',year:'numeric'}):'add the current value'}
     x.eur=toE(x.val);x.counted=p.kind!=='statutory'&&p.count!==false&&x.eur!=null;return x});
   return {items,eur:items.filter(x=>x.counted).reduce((s,x)=>s+x.eur,0)}}
 
@@ -1908,8 +1911,12 @@ function pensCard(){const P=S.M.pens||{items:[],eur:0},I=P.items;const dshort=s=
       <div class="hc-grid num"><div><span>Pension points</span><b>${fmtN(x.cur,2)}</b></div><div><span>€ per point</span><b>${fmtN(x.rw,2)}</b></div>
         <div><span>At retirement*</span><b class="up">${x.projMonthly!=null?fmtE(x.projMonthly)+'/mo':'—'}</b></div><div><span>Points per year</span><b>${x.rate!=null?fmtN(x.rate,2):'—'}</b></div></div>
       ${x.projPts?bar(x.cur/x.projPts,'var(--violet)'):''}<div class="hc-loc">${x.retire?'Retirement '+esc(dshort(x.retire))+' · ':''}*${x.projPts!=null?fmtN(x.projPts,1)+' points if you keep earning '+fmtN(x.rate,2)+' a year; ':''}gross, before tax and health insurance, in today's money · not counted in net worth</div></div>`;
-    return `<div class="hcard" data-pens="${esc(x.id)}">${head(x)}<div class="hc-val num"><b>${x.val!=null?fmtC(x.val,x.ccy,0):'—'}</b>${x.ccy!=='EUR'&&x.eur!=null?`<small class="mut">${fmtE(x.eur)}</small>`:''}</div></div>
-      <div class="hc-loc" style="${x.val==null?'color:var(--warn)':''}">${esc(x.sub)}${x.funds?' · funds: '+esc(x.funds):''}${x.notes?' · '+esc(x.notes):''}${nc(x)}</div></div>`};
+    const old=x.asOf&&S.M.today-isoDay(x.asOf)>400;
+    return `<div class="hcard" data-pens="${esc(x.id)}">${head(x)}<div class="hc-val num"><b>${x.val!=null?fmtC(x.val,x.ccy,0):'—'}</b>${x.gain!=null?`<small class="${cls(x.gain)}">${fmtSE(x.gain)} · ${fmtP(x.gain/x.paidIn,1)}</small>`:x.ccy!=='EUR'&&x.eur!=null?`<small class="mut">${fmtE(x.eur)}</small>`:''}</div></div>
+      ${x.paidIn!=null||x.guar!=null?`<div class="hc-grid num"><div><span>Paid in</span><b>${x.paidIn!=null?fmtC(x.paidIn,x.ccy,0):'—'}</b></div><div><span>Guaranteed</span><b>${x.guar!=null?fmtC(x.guar,x.ccy,0):'—'}</b></div>
+        <div><span>Above guarantee</span><b class="${cls(x.val-(x.guar||0))}">${x.guar!=null&&x.val!=null?fmtSE(x.val-x.guar):'—'}</b></div><div><span>Funds</span><b>${x.hs.filter(h=>h.val>0).length||'—'}</b></div></div>`:''}
+      ${x.hs.filter(h=>h.val>0).length?`<div class="mv" style="margin-top:10px;grid-template-columns:minmax(0,1fr) auto auto">${x.hs.filter(h=>h.val>0).sort((a,b)=>b.val-a.val).map(h=>`<div class="nm" style="white-space:normal">${esc(h.name)}<small>${fmtN(+h.units,4)} × ${fmtC(+h.price,x.ccy,2)}</small></div><div class="r">${fmtC(h.val,x.ccy,0)}</div><div class="r mut">${fmtPu(h.val/x.val)}</div>`).join('')}</div>`:''}
+      <div class="hc-loc" style="${x.val==null||old?'color:var(--warn)':''}">${esc(x.sub)}${old?' – over a year old, add the latest statement':''}${x.notes?' · '+esc(x.notes):''}${nc(x)}</div></div>`};
   const rank={statement:0,policy:1,fund:2,statutory:3};
   return `<div class="card mt" id="pens"><div class="ch"><div><h2>Pensions &amp; long-term savings</h2><p>${I.length?`${fmtE(P.eur)} counted in net worth · tap one to update it`:'Insurance savings plans, company and statutory pensions, time-value accounts'}</p></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="pAdd">+ Add</button><button class="btn ghost" id="pImp">Import</button><input type="file" id="pImpF" accept=".json,application/json" hidden></div></div>
@@ -1955,8 +1962,9 @@ function openPensForm(id,kind){const H=S.H,m=$('modal');H.pensions=H.pensions||[
     statutory:`<label>Pension points by year (one per line: year and total points)<textarea name="pts" rows="4" placeholder="2013 0.17&#10;2026 21.42">${esc((p.points||[]).map(r=>r.y+' '+r.p).join('\n'))}</textarea></label>
       <div class="row2"><label>Retirement date<input type="date" name="retire" value="${esc(p.retire||'')}"></label><label>€ per point (aktueller Rentenwert)<input type="number" step="0.01" name="rentenwert" value="${p.rentenwert??''}" placeholder="${RENTENWERT}"></label></div>
       <label>Points per year from now (optional)<input type="number" step="0.01" name="perYear" value="${p.perYear??''}" placeholder="worked out from your history"></label><p class="note" id="pPrev" style="margin:0"></p>`,
-    fund:`<div class="row2"><label>Current value<input type="number" step="any" name="value" value="${p.value??''}"></label><label>As of<input type="date" name="updated" value="${esc(p.updated||todayISO())}"></label></div>
-      <label>Funds (fund IDs / ISINs, for later)<input type="text" name="funds" value="${esc(p.funds||'')}" placeholder="e.g. LU0000000000"></label>`}[k];
+    fund:`<div class="row2"><label>Statement date<input type="date" name="updated" value="${esc(p.updated||todayISO())}"></label><label>Total value (if no funds listed)<input type="number" step="any" name="value" value="${p.value??''}"></label></div>
+      <div class="row2"><label>Paid in since start<input type="number" step="any" name="paidIn" value="${p.paidIn??''}"></label><label>Guaranteed amount<input type="number" step="any" name="guarantee" value="${p.guarantee??''}"></label></div>
+      <label>Funds (one per line: name; units; unit price)<textarea name="hold" rows="4" placeholder="Fund name; 212,7150; 26,98">${esc((p.holdings||[]).map(h=>[h.name,h.units,h.price].join('; ')).join('\n'))}</textarea></label><p class="note" id="pPrev" style="margin:0"></p>`}[k];
   m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>${ex?'Edit':'Add'} · ${esc(PKIND[k])}</h2>
   <form class="form mt" id="pf" autocomplete="off">
     <div class="row2"><label>Name *<input type="text" name="name" required value="${esc(p.name)}"></label><label>Provider<input type="text" name="provider" value="${esc(p.provider||'')}"></label></div>
@@ -1972,11 +1980,14 @@ function openPensForm(id,kind){const H=S.H,m=$('modal');H.pensions=H.pensions||[
       if(f.m.value&&f.cap.value!==''){const c=f.contr.value.split(/[\/;\s]+/).filter(Boolean).map(Number);const r={...(h.get(f.m.value)||{}),m:f.m.value,cap:+f.cap.value,gua:num(f.gua.value)};if(c.length===3&&c.every(isFinite))Object.assign(r,{er:c[0],ee:c[1],top:c[2]});h.set(f.m.value,r)}
       o.history=[...h.values()].sort((a,b)=>a.m.localeCompare(b.m))}
     if(k==='statutory')Object.assign(o,{points:f.pts.value.split(/\n/).map(l=>l.trim().split(/[\s;:]+/)).filter(a=>a.length>=2&&/^\d{4}$/.test(a[0])).map(a=>({y:+a[0],p:+a[1].replace(',','.')})).filter(r=>isFinite(r.p)),retire:f.retire.value||null,rentenwert:num(f.rentenwert.value),perYear:num(f.perYear.value)});
-    if(k==='fund')Object.assign(o,{value:num(f.value.value),updated:f.updated.value||null,funds:f.funds.value.trim()});return o};
+    if(k==='fund'){const dn=v=>{v=String(v).trim().replace(/\s|€/g,'');if(/,\d+$/.test(v))v=v.replace(/\./g,'').replace(',','.');else v=v.replace(/,/g,'');return +v};
+      Object.assign(o,{value:num(f.value.value),updated:f.updated.value||null,paidIn:num(f.paidIn.value),guarantee:num(f.guarantee.value),
+        holdings:f.hold.value.split(/\n/).map(l=>l.split(';').map(t=>t.trim())).filter(a=>a.length>=3&&a[0]).map(a=>({name:a[0],units:dn(a[1]),price:dn(a[2])})).filter(h=>isFinite(h.units)&&isFinite(h.price))});delete o.funds}return o};
   const prev=()=>{if(!$('pPrev'))return;const o=collect(),x=pensionModel({pensions:[o]},S.M.today).items[0];
     $('pPrev').innerHTML=k==='policy'?(x.irr!=null?`Guaranteed return <b>${fmtN(x.irr*100,2)}% p.a.</b> · ${x.paidN} of ${x.due.length} paid · value today <b>${fmtC(x.val,x.ccy,0)}</b>`:''):
       k==='statement'?(x.hist.length?`${x.hist.length} months · latest ${esc(ymLabel(x.asOf))} <b>${fmtC(x.val,x.ccy,2)}</b>${x.contrib?' · paid in '+fmtC(x.contrib,x.ccy,2):''}`:''):
-      k==='statutory'?`<b>${fmtE(x.monthly)}</b>/month earned so far${x.projMonthly!=null?` · about <b>${fmtE(x.projMonthly)}</b>/month at retirement`:''}`:''};
+      k==='statutory'?`<b>${fmtE(x.monthly)}</b>/month earned so far${x.projMonthly!=null?` · about <b>${fmtE(x.projMonthly)}</b>/month at retirement`:''}`:
+      k==='fund'?(x.val!=null?`Value <b>${fmtC(x.val,x.ccy,2)}</b>${x.hs.length?' from '+x.hs.length+' funds':''}${x.gain!=null?' · '+fmtSE(x.gain)+' on what was paid in':''}`:''):''};
   f.oninput=f.onchange=prev;prev();
   if(ex)$('pfDel').onclick=async()=>{const b=$('pfDel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete';return}H.pensions=H.pensions.filter(x=>x!==ex);await persist();build();render();closeAll()};
   f.onsubmit=async e=>{e.preventDefault();const o=collect();if(!o.name){toast('Add a name');return}const i=H.pensions.findIndex(x=>x.id===o.id);i<0?H.pensions.push(o):H.pensions[i]=o;
