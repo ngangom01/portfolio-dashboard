@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-qeE5t04apnk50lEEFkuKEyyLCELQ15R6eeg2tGWMv6o='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-sh42k6Qm6F+GEaC5fNWMxnDK6HjfvI6RYcQ1o4M9/HM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050810">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -330,7 +330,12 @@ table.h tr.tot td{font-weight:800;border-top:1px solid var(--line);background:va
   .modal.more{inset:auto 0 0 0;height:auto;max-height:86vh;border-radius:22px 22px 0 0;border-top:1px solid var(--line);
     padding:10px 16px calc(env(safe-area-inset-bottom) + 18px);animation:sheetUp .28s cubic-bezier(.2,.8,.2,1)}
   .modal.more::before{content:"";display:block;width:38px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
-  .modal.more h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:0 4px 8px}
+  .modal.more h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:0}
+  .modal.more .mhead{display:flex;align-items:center;justify-content:space-between;margin:0 4px 10px}
+  .modal.more .mdone{display:block;background:none;border:0;color:var(--acc);font:600 16px var(--sans);padding:8px 4px;cursor:pointer}
+  .modal.more{box-shadow:0 120px 0 0 var(--surface);touch-action:pan-y}   /* paint under the home-indicator area too */
+  .modal.more.drag{animation:none;transition:none}
+  .scrim{inset:-120px 0}
   body.sheet-open.more-open .sheet-x{display:none}
   .modal.more .morelist{gap:0;background:var(--soft);border:1px solid var(--line2);border-radius:16px;overflow:hidden;margin-top:0}
   .modal.more .morelist button{background:none;border:0;border-radius:0;border-bottom:1px solid var(--line2);padding:13px 14px;min-height:56px}
@@ -377,7 +382,7 @@ footer{margin-top:40px;color:var(--faint);font-size:12px;line-height:1.6}
 .morelist button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--soft);border:1px solid var(--line2);border-radius:14px;padding:14px;color:var(--text);font:600 15px var(--sans);cursor:pointer}
 .morelist button small{display:block;font:400 12px var(--sans);color:var(--muted);margin-top:2px}
 .morelist button.on{border-color:rgba(var(--acc-rgb),.6)}
-.mi{display:none}
+.mi,.mdone{display:none}
 @keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
 @media (max-width:640px){.nwleg{grid-template-columns:repeat(2,minmax(0,1fr))!important}.seg button{padding:6px 8px}.wrap{padding-left:12px;padding-right:12px}.g2{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ret-strip{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.ret{padding:7px}.ret b{font-size:14px}.health{flex-direction:column}
@@ -1135,10 +1140,15 @@ const MI={'signals': '<path d="M3 17l5-5 4 4 8-8"/><path d="M14 8h6v6"/>', 'risk
 const mIcon=k=>`<span class="mi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${MI[k]}</svg></span>`;
 function openMore(){const m=$('modal');const it=[['signals','Signals','Heatmap, leaders and laggards, unusual moves, watchlist'],['risk','Performance & risk','True return by year and account, volatility, drawdown, correlation'],
   ['allocation','Allocation','Net worth mix, accounts, sectors, regions, currencies'],['realised','Income & sales','Dividends, sales, realised profit (average cost and FIFO)']];
-  m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>More</h2><div class="morelist mt">${it.map(([k,l,d])=>`<button data-mp="${k}" class="${S.page===k?'on':''}">${mIcon(k)}<span>${l}<small>${d}</small></span></button>`).join('')}
+  m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><div class="mhead"><h2>More</h2><button class="mdone" id="mDone">Close</button></div><div class="morelist mt">${it.map(([k,l,d])=>`<button data-mp="${k}" class="${S.page===k?'on':''}">${mIcon(k)}<span>${l}<small>${d}</small></span></button>`).join('')}
     <button id="mpSet">${mIcon('set')}<span>Holdings &amp; settings<small>Edit holdings, accounts, private sync, theme</small></span></button>
     <button id="mpTheme">${mIcon('theme')}<span>${S.theme==='light'?'Dark theme':'Bright theme'}<small>Switch the look</small></span></button></div>`;
-  m.classList.add('on','more');document.body.classList.add('more-open');$('scrim').classList.add('on');sheetOpened();$('mx').onclick=closeAll;
+  m.classList.add('on','more');document.body.classList.add('more-open');m.style.transform='';
+  $('mDone').onclick=closeAll;
+  // swipe the sheet down to close it
+  let y0=null,dy=0;m.ontouchstart=e=>{y0=m.scrollTop<=0?e.touches[0].clientY:null;dy=0};
+  m.ontouchmove=e=>{if(y0===null)return;dy=Math.max(0,e.touches[0].clientY-y0);if(dy>0){m.classList.add('drag');m.style.transform=`translateY(${dy}px)`}};
+  m.ontouchend=()=>{if(y0===null)return;y0=null;m.classList.remove('drag');if(dy>70){m.style.transition='transform .2s';m.style.transform='translateY(100%)';setTimeout(()=>{m.style.transition='';m.style.transform='';closeAll()},180)}else{m.style.transition='transform .2s';m.style.transform='';setTimeout(()=>m.style.transition='',220)}};$('scrim').classList.add('on');sheetOpened();$('mx').onclick=closeAll;
   m.querySelectorAll('[data-mp]').forEach(b=>b.onclick=()=>go(b.dataset.mp));
   $('mpSet').onclick=()=>{closeAll();setTimeout(()=>S.H?openSettings():emptyState(),50)};$('mpTheme').onclick=()=>{closeAll();toggleTheme()}}
 
@@ -1578,7 +1588,7 @@ let lockY=null;
 function lockScroll(){if(lockY!==null)return;lockY=window.scrollY;const b=document.body.style;b.position='fixed';b.top=-lockY+'px';b.left='0';b.right='0';b.width='100%'}
 function unlockScroll(){if(lockY===null)return;const y=lockY;lockY=null;const b=document.body.style;b.position=b.top=b.left=b.right=b.width='';window.scrollTo(0,y)}
 function sheetOpened(){document.body.classList.add('sheet-open');lockScroll();if(!sheetPushed){try{history.pushState({sheet:1},'');sheetPushed=true}catch(e){}}}
-function hideSheets(){$('drawer').classList.remove('on');$('modal').classList.remove('on','more');$('scrim').classList.remove('on');document.body.classList.remove('sheet-open','more-open');unlockScroll()}
+function hideSheets(){const md=$('modal');md.ontouchstart=md.ontouchmove=md.ontouchend=null;md.style.transform='';$('drawer').classList.remove('on');$('modal').classList.remove('on','more');$('scrim').classList.remove('on');document.body.classList.remove('sheet-open','more-open');unlockScroll()}
 function closeAll(){hideSheets();setTimeout(()=>{if(sheetPushed&&!document.body.classList.contains('sheet-open')){sheetPushed=false;ignorePop=true;history.back()}},0)}
 window.addEventListener('popstate',()=>{if(ignorePop){ignorePop=false;return}if(sheetPushed){sheetPushed=false;hideSheets()}});
 
