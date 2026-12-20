@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-AL8Gp96ypxPud7JmxoUDwriVW5DScfkzb2P5YSWeSH0='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-G5Lh3pR+NHgq7zD+xpWi9fFY1lIXI2+CW+kEk6gXUEk='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050810">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1592,6 +1592,25 @@ function hideSheets(){const md=$('modal');md.ontouchstart=md.ontouchmove=md.onto
 function closeAll(){hideSheets();setTimeout(()=>{if(sheetPushed&&!document.body.classList.contains('sheet-open')){sheetPushed=false;ignorePop=true;history.back()}},0)}
 window.addEventListener('popstate',()=>{if(ignorePop){ignorePop=false;return}if(sheetPushed){sheetPushed=false;hideSheets()}});
 
+/* Export for JARVIS: stocks, ETFs, ETCs, funds and crypto only, merged per symbol across accounts.
+   Deliberately left out: account and broker names, owners, notes, buy lots and dates, realised gains,
+   cash, gold, pensions, bonds, private holdings and the watchlist. */
+const JARVIS_TYPES=['Stock','ETF','ETC','Fund','Crypto'];
+function jarvisExport(){
+  const M=S.M;if(!M)return null;const by=new Map(),r=(v,d)=>v==null||!isFinite(v)?null:Math.round(v*10**d)/10**d;
+  for(const p of M.pos){if(!JARVIS_TYPES.includes(p.type))continue;if(p.manual||!p.ok||!(p.shares>0))continue;
+    const k=p.symbol;let x=by.get(k);
+    if(!x){x={symbol:k,name:p.name||k,type:p.type,sector:p.sector||null,region:p.region||null,priceCurrency:p.ccy,quantity:0,costEUR:0,costCurrency:p.costCcy||'EUR',costLocal:0,quantityEstimated:false,_e:true,_l:true};by.set(k,x)}
+    x.quantity+=p.shares;if(p.implied)x.quantityEstimated=true;
+    if(p.cost!=null)x.costEUR+=p.cost;else x._e=false;
+    if(p.costLocal!=null&&(p.costCcy||'EUR')===x.costCurrency)x.costLocal+=p.costLocal;else x._l=false}
+  const holdings=[...by.values()].map(x=>{const o={symbol:x.symbol,name:x.name,type:x.type,sector:x.sector,region:x.region,priceCurrency:x.priceCurrency,
+      quantity:r(x.quantity,x.type==='Crypto'?8:4),costEUR:x._e?r(x.costEUR,2):null,costCurrency:x.costCurrency,costLocal:x._l?r(x.costLocal,2):null};
+    if(x.quantityEstimated)o.quantityEstimated=true;return o}).sort((a,b)=>JARVIS_TYPES.indexOf(a.type)-JARVIS_TYPES.indexOf(b.type)||a.symbol.localeCompare(b.symbol));
+  return {format:'nexus-jarvis-v1',exportedAt:new Date().toISOString(),contents:'stocks, ETFs, ETCs, funds and crypto only, merged per symbol; no accounts, owners, notes, cash or sales',holdings}}
+function exportJarvis(){const o=jarvisExport();if(!o||!o.holdings.length){toast('Nothing to export: unlock and load your holdings first');return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,1)],{type:'application/json'}));a.download='jarvis-holdings.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast(`Exported ${o.holdings.length} positions for JARVIS`)}
 /* ---------------- settings / holdings editor */
 function openSettings(focusSym){
   const H=S.H,m=$('modal');const accs=accList().map(a=>a.name);H.positions.sort((a,b)=>(!!a.watch)-(!!b.watch));
@@ -1614,7 +1633,7 @@ function openSettings(focusSym){
   <div class="tbl-wrap" style="max-height:48vh;overflow:auto"><table class="ed" id="edt"><thead><tr><th><input type="checkbox" id="selAll"></th><th>Symbol</th><th>Name</th><th>Account</th><th>Type</th><th>Sector</th><th>Region</th><th>Shares</th><th>Cost €</th><th>Realised €</th><th></th></tr></thead>
   <tbody>${H.positions.map(tr).join('')}</tbody></table></div>
   <div class="toolbar mt" style="display:none"><b style="font-size:12px">Cash (EUR) per account:</b><div id="cashBox" class="chips">${accs.map(a=>`<label style="text-transform:none;letter-spacing:0;display:flex;gap:6px;align-items:center">${esc(a)} <input type="number" step="any" data-cash="${esc(a)}" value="${(H.cashEUR||{})[a]??''}" style="width:100px"></label>`).join('')}</div></div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="saveH">Save holdings</button><button class="btn ghost" id="expH">Export JSON</button><label class="btn ghost" style="display:inline-block">Import JSON<input type="file" id="impH" accept=".json,application/json" hidden></label></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" id="saveH">Save holdings</button><button class="btn ghost" id="expH">Export JSON</button><button class="btn ghost" id="expJ" title="Stocks, ETFs, ETCs, funds and crypto only: symbol, quantity and cost. No accounts, owners, notes, cash or sales.">Export for JARVIS</button><label class="btn ghost" style="display:inline-block">Import JSON<input type="file" id="impH" accept=".json,application/json" hidden></label></div>
   <div class="grid g2 mt">
     <div class="card"><h2 style="margin-bottom:10px">Private sync</h2><form class="form" id="syncF">
       <p class="note" style="margin-top:0">Your amounts stay out of the public site. They are kept in a private GitHub repo, like your gold portfolio, and read with an access key stored only in this browser.</p>
@@ -1642,6 +1661,7 @@ function openSettings(focusSym){
 
     await persist();build();render();closeAll()};
   $('expH').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S.H,null,1)],{type:'application/json'}));a.download='holdings.json';a.click()};
+  $('expJ').onclick=exportJarvis;
   $('impH').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!Array.isArray(j.positions))throw 0;S.H=j;await persist();build();render();closeAll()}catch(err){toast('That file is not a holdings JSON')}};
   $('syncF').onsubmit=async e=>{e.preventDefault();const f=e.target;const tok=f.token.value.trim()||S.sync?.token;if(!tok){toast('Enter an access key');return}
     S.sync={owner:f.owner.value.trim(),repo:f.repo.value.trim(),path:f.path.value.trim()||'holdings.json',token:tok};save('sync',S.sync);
