@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-PuwAacUpiogyLZu7kjcF2IPpEvWh4MrvDAWsh3i2bzk='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-AL8Gp96ypxPud7JmxoUDwriVW5DScfkzb2P5YSWeSH0='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050810">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2605,7 +2605,8 @@ function briefing(){
   const say=[];
   say.push(`${greet}. Here is your portfolio briefing, with prices as of ${when}.`);
   if(ALERTS.length)say.push((ALERTS.length>1?'Alerts first. ':'One alert first. ')+ALERTS.slice(0,3).map(a=>a.say).join(' '));
-  say.push(`Your net worth is ${sEur(total)}${weekP==null?'':Math.abs(weekP)<0.0005?', roughly unchanged over the past week':`, ${dir(weekE)} ${sEur(weekE)}, or ${sPct(weekP)}, over the past week`}.`);
+  // privacy: the spoken briefing never says the net-worth total (it may play on a speaker); the written ones still show it
+  if(weekP!=null)say.push(Math.abs(weekP)<0.0005?'Your net worth is roughly unchanged over the past week.':`Over the past week your net worth is ${dir(weekE)} ${sPct(weekP)}, or ${sEur(weekE)}.`);
   const parts=[];if(eqW.p!=null)parts.push(`stocks and funds ${mv2(eqW.p,'gained','lost')}${bW!=null?`, against ${Math.abs(bW)<0.0005?'flat':(bW>=0?'':'minus ')+sPct(bW)} for the ${bName}`:''}`);
   if(crV&&crW.p!=null)parts.push(`crypto ${mv2(crW.p,'rose','fell').replace('were flat','was flat')}`);if(g&&gW.p!=null)parts.push(`gold ${mv2(gW.p,'rose','fell').replace('were flat','was flat')}`);
   if(parts.length)say.push(parts.join('; ').replace(/^./,c=>c.toUpperCase())+'.');
@@ -2619,7 +2620,7 @@ function briefing(){
   const heads=[];deps.forEach(d=>heads.push(d.matured?`your ${d.name} deposit has matured`:`your ${d.name} deposit matures in ${d.days} day${d.days===1?'':'s'}`));
   if(dueName)heads.push(`the ${dueName} cash entry is due`);
   if(heads.length)say.push('Heads up: '+heads.join(', and ')+'.');
-  say.push(`Cash stands at ${sEur(cash)}.`);
+  // privacy: no cash total in the spoken briefing
   const speech=say.join(' ');
   // ---------- written
   const E=v=>fmtE(v),SE=v=>fmtSE(v),P=(v,d=1)=>fmtP(v,d);
