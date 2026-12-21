@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-dAYuV4Hev/R1uUEK8pYSJCvuG8EdhX4dayrnrphwUjs='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-DXpa2jcV/E+zeNGLgEIwrgSl8EMQMuVxam4zyY9ZY1o='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com https://gold.ngangom.org.uk; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050810">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -785,9 +785,11 @@ async function pkCreate(){const salt=rnd(32);
   if(!prf)prf=(await pkGet([e])).prf;  // some browsers only return the secret on sign-in
   return {...e,prf:new Uint8Array(prf)}}
 async function addPasskeyEntry(keys){const p=await pkCreate();const kek=await kekFromPrf(p.prf,fromB64(p.salt));
-  keys.push({type:'passkey',cred:p.cred,salt:p.salt,...await wrapDK(kek,V.raw),label:deviceLabel(),added:todayISO()});return keys}
+  keys.push({type:'passkey',cred:p.cred,salt:p.salt,...await wrapDK(kek,V.raw),label:deviceLabel(),added:todayISO(),rp:location.hostname});return keys}
+/* a passkey works only on the web address it was made for (older entries were all made on ngangom01.github.io) */
+const pkHere=k=>k.type==='passkey'&&(k.rp||'ngangom01.github.io')===location.hostname;
 async function recoveryEntry(code){const salt=rnd(16),iter=600000,kek=await kekFromCode(code,salt,iter);return {type:'recovery',salt:toB64(salt),iter,...await wrapDK(kek,V.raw),added:todayISO()}}
-async function unlockWithPasskey(env){const pk=env.keys.filter(k=>k.type==='passkey');if(!pk.length)throw new Error('nopasskey');
+async function unlockWithPasskey(env){const pk=env.keys.filter(pkHere);if(!pk.length)throw new Error('nopasskey');
   const r=await pkGet(pk);const e=pk.find(k=>k.cred===r.cred);if(!e)throw new Error('unknown passkey');
   await useRaw(await unwrapDK(await kekFromPrf(r.prf,fromB64(e.salt)),e))}
 async function unlockWithCode(env,code){const e=env.keys.find(k=>k.type==='recovery');if(!e)throw new Error('norecovery');
@@ -830,7 +832,7 @@ async function trustUnlock(env){const t=await trustLoad();if(!t)return false;V.d
   try{await unseal(env);return true}catch(e){V.dk=null;V.trustUntil=null;await trustForget();return false}}
 const needRaw=()=>{if(V.raw)return true;toast('For this, unlock with Face ID or your recovery code: Settings → Encryption → Lock now');return false};
 /* lock screen */
-function lockScreen(){return new Promise(res=>{const env=V.env,pk=env.keys.some(k=>k.type==='passkey')&&hasWebAuthn();
+function lockScreen(){return new Promise(res=>{const env=V.env,pk=env.keys.some(pkHere)&&hasWebAuthn();
   const el=document.createElement('div');el.id='lock';el.innerHTML=`<div class="lockbox card glow">
     <img src="icon.svg" width="54" height="54" alt=""><h2>Portfolio locked</h2><p class="mut">Your data is encrypted. ${pk?'Unlock with Face ID, Touch ID, fingerprint or your device PIN.':'Unlock with your recovery code.'}</p>
     ${pk?`<button class="btn" id="lkPk" style="width:100%;margin-top:10px">Unlock</button>`:''}
@@ -846,7 +848,7 @@ let hiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hid
 /* ---- settings: security */
 function vaultCard(){const on=!!V.env,keys=on?V.env.keys:[],pks=keys.filter(k=>k.type==='passkey');
   return `<div class="card"><h2 style="margin-bottom:6px">Encryption</h2>${on?`<p class="mut" style="font-size:13px;margin:0 0 10px">On · your holdings are stored encrypted on GitHub and on this device.</p>
-    <div class="mv" style="grid-template-columns:minmax(0,1fr) auto">${pks.map(k=>`<div class="nm">Passkey · ${esc(k.label||'device')}<small>added ${esc(k.added||'')}</small></div><div class="r"><button class="chip" data-vrm="${esc(k.cred)}">Remove</button></div>`).join('')}
+    <div class="mv" style="grid-template-columns:minmax(0,1fr) auto">${pks.map(k=>`<div class="nm">Passkey · ${esc(k.label||'device')}<small>added ${esc(k.added||'')}${pkHere(k)?'':' · for '+esc(k.rp||'ngangom01.github.io')+', not usable here'}</small></div><div class="r"><button class="chip" data-vrm="${esc(k.cred)}">Remove</button></div>`).join('')}
       <div class="nm">Recovery code<small>added ${esc((keys.find(k=>k.type==='recovery')||{}).added||'')}</small></div><div class="r"><button class="chip" id="vNewCode">Replace</button></div></div>
     <p class="note" style="margin-top:10px">Asks for Face ID / fingerprint each time the dashboard opens, and again after 10 minutes in the background.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn ghost" id="vLock">🔒 Lock now</button>${hasWebAuthn()?'<button class="btn" id="vAddPk">Add Face ID / fingerprint on this device</button>':''}<button class="btn ghost" id="vSrv">Key for GitHub secret</button><button class="btn danger" id="vOff">Turn off</button></div>`
@@ -2269,7 +2271,8 @@ const OZ=31.1034768,SAN=2.915953;
 const GCOUNTRY={IN:{name:'India',ccy:'INR',mk:'BOM'},DE:{name:'Germany',ccy:'EUR',mk:'FRA'}};
 const GTYPES={bar:'Bar',coin:'Coin',jewellery:'Jewellery'};
 const GDEF={BOM:{localPrem:0,duty:15,sellDisc:2},FRA:{localPrem:0,sellDisc:1.5,duty:0}};
-const GOLD_BASE=(location.pathname.includes('/portfolio-dashboard')?'/gold-dashboard/':'gold-dashboard/');
+// the gold dashboard: its own subdomain once both apps have their own address, otherwise next to this app
+const GOLD_BASE=/(^|\.)ngangom\.org\.uk$/.test(location.hostname)?'https://gold.ngangom.org.uk/':location.pathname.includes('/portfolio-dashboard')?'/gold-dashboard/':'gold-dashboard/';
 const G={items:[],sha:null,src:null,err:'',latest:null,hist:null,mode:load('goldMode','market'),busy:false};
 function aurum(k,d){try{const v=localStorage.getItem('aurum.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}}
 function goldCfg(){const c=(G.data&&G.data.settings&&G.data.settings.cfg)||aurum('cfg',{})||{};return {BOM:{...GDEF.BOM,...(c.BOM||{})},FRA:{...GDEF.FRA,...(c.FRA||{})}}}
@@ -2690,7 +2693,7 @@ function briefing(){
   const hk=[...deps.map(d=>d.matured?`${d.name} has matured – update it on the Cash page`:`${d.name} matures in ${d.days} days (${E(d.eur)})`),...(dueName?[`${dueName} cash entry is due`]:[]),
     ...(noQty?[`${noQty} holding(s) need a quantity`]:[]),...(M.pos.some(p=>p.type==='Crypto'&&!p.buyDate&&!(p.lots&&p.lots.length))?['add purchase dates to your crypto, so the briefing can flag when each coin passes the one-year tax-free mark']:[]),...(noCost?[`${noCost} holding(s) have no cost yet`]:[])];
   if(hk.length)lines.push('','To do: '+hk.join('; '));
-  const url='https://ngangom01.github.io/portfolio-dashboard/';lines.push('',url,'','Observations computed from your own data – not investment or tax advice.');
+  const url=location.origin+location.pathname.replace(/index\.html$/,'');lines.push('',url,'','Observations computed from your own data – not investment or tax advice.');
   const col=v=>v==null||v===0?'#555':v>0?'#0a8a5a':'#c0392b';
   const td='padding:6px 10px;border-bottom:1px solid #eee';
   const html=`<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:auto;color:#111">

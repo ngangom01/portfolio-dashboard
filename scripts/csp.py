@@ -18,7 +18,7 @@ POLICY = [
     "font-src https://fonts.gstatic.com",
     # bank and coin logos
     "img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net",
-    "connect-src 'self' https://api.github.com",
+    "connect-src 'self' https://api.github.com https://gold.ngangom.org.uk",   # gold prices once the gold dashboard has its own address
     "manifest-src 'self'",
     "worker-src 'self'",
     "base-uri 'none'",
