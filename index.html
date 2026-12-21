@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-kUj5fxkFujiSXELrohfMrkyO7V30nlHsdvuYBKqMsLA='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-dAYuV4Hev/R1uUEK8pYSJCvuG8EdhX4dayrnrphwUjs='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050810">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -796,6 +796,29 @@ async function unlockWithCode(env,code){const e=env.keys.find(k=>k.type==='recov
 async function ingest(obj){if(isEnv(obj)){V.env=obj;if(!V.dk)return null;return unseal(obj)}V.env=null;return obj}
 async function outbound(){return V.env?seal(S.H,V.env.keys):S.H}
 async function storeLocal(){try{save('holdings',await outbound())}catch(e){}}
+/* access keys (GitHub tokens) are never stored readable. With encryption on they are sealed under the data key in
+   nexus.keys.enc and held in memory only while unlocked; with it off they live in memory for this visit only.
+   nexus.sync / nexus.goldSync keep just owner, repo and path, which aren't secret. */
+const cfgOnly=c=>c&&c.owner?{owner:c.owner,repo:c.repo,...(c.path?{path:c.path}:{})}:null;
+async function unsealKeys(){const e=load('keys.enc',null);if(!e||!V.dk)return null;
+  try{return JSON.parse(TD.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(e.iv)},V.dk,fromB64(e.ct))))}catch(x){return null}}
+async function keepKeys(){save('sync',cfgOnly(S.sync));save('goldSync',cfgOnly(S.goldC));
+  const t={sync:S.sync&&S.sync.token||null,gold:S.goldC&&S.goldC.token||null};
+  if(V.dk&&V.env&&(t.sync||t.gold)){const iv=rnd(12);save('keys.enc',{iv:toB64(iv),ct:toB64(await crypto.subtle.encrypt({name:'AES-GCM',iv},V.dk,TE.encode(JSON.stringify(t))))})}
+  else localStorage.removeItem(LS+'keys.enc')}
+/* after an unlock: take the keys out of nexus.keys.enc (or seal any older readable ones), then fetch the latest copy from GitHub */
+async function afterUnlock(){const k=await unsealKeys();
+  if(k){if(S.sync&&!S.sync.token&&k.sync)S.sync.token=k.sync;if(S.goldC&&!S.goldC.token&&k.gold)S.goldC.token=k.gold}
+  await keepKeys();
+  if(!(S.sync&&S.sync.token))return;
+  try{const j=await gh(S.sync.path||'holdings.json');S.sha=j.sha;const o=JSON.parse(b64d(j.content));
+    if(!isEnv(o)){V.env=null;S.H=o;save('holdings',o);await keepKeys();return}
+    try{S.H=await unseal(o);V.env=o;save('holdings',o)}catch(e){V.env=o;V.dk=V.raw=null;save('holdings',o);return 'relock'}}  // encryption was re-keyed on another device
+  catch(e){toast('Private repo not reachable – using this device\'s copy')}}
+async function unlockFlow(src){
+  if(src!=='locked')return src;await trustForget();await lockScreen();S.H=await unseal(V.env);
+  if(await afterUnlock()==='relock'){await lockScreen();S.H=await unseal(V.env);await afterUnlock()}
+  return 'unlocked'}
 /* trusted device: a non-extractable copy of the data key in this browser's IndexedDB, valid 30 days */
 const TRUST_DAYS=30;
 function idb(mode,fn){return new Promise((res,rej)=>{const o=indexedDB.open('nexus-vault',1);o.onupgradeneeded=()=>o.result.createObjectStore('k');o.onerror=()=>rej(o.error);
@@ -837,13 +860,13 @@ function bindVault(){
   if($('vNewCode'))$('vNewCode').onclick=async()=>{if(!needRaw())return;const code=newRecoveryCode();const e=await recoveryEntry(code);vaultSheet({title:'New recovery code',code,
     note:'The old code stops working once you save.',btn:'Save new code',go:async()=>{V.env.keys=V.env.keys.filter(k=>k.type!=='recovery').concat(e);await persist()}})};
   if($('vSrv'))$('vSrv').onclick=()=>needRaw()&&vaultSheet({title:'Key for the briefing job',srv:true,btn:'Done',go:async()=>{}});
-  if($('vOff'))$('vOff').onclick=async()=>{if(!confirm('Turn off encryption? Your holdings will be stored readable on GitHub again.'))return;await trustForget();V.env=null;await persist();toast('Encryption turned off');closeAll()};
+  if($('vOff'))$('vOff').onclick=async()=>{if(!confirm('Turn off encryption? Your holdings will be stored readable on GitHub again.'))return;await trustForget();V.env=null;await persist();await keepKeys();toast('Encryption turned off · access keys are now kept for this visit only');closeAll()};
 }
 async function vaultEnable(){
   const H0=S.H;await useRaw(rnd(32));const keys=[];let pk='';
   if(hasWebAuthn()){try{await addPasskeyEntry(keys);pk='ok'}catch(e){pk=e.name==='NotAllowedError'?'cancelled':e.message==='noprf'?'unsupported':'failed: '+(e.message||e.name)}}else pk='unsupported';
   const code=newRecoveryCode();keys.push(await recoveryEntry(code));
-  vaultSheet({title:'Turn on encryption',code,srv:true,pk,btn:'Encrypt my data now',go:async()=>{V.env={keys};const ok=await persist();if(ok===false){V.env=null;V.dk=V.raw=null;S.H=H0;throw new Error('save')}},
+  vaultSheet({title:'Turn on encryption',code,srv:true,pk,btn:'Encrypt my data now',go:async()=>{V.env={keys};const ok=await persist();if(ok===false){V.env=null;V.dk=V.raw=null;S.H=H0;throw new Error('save')}await keepKeys()},
     cancel:()=>{V.dk=V.raw=null}})}
 function vaultSheet(o){const m=$('modal');const key=o.srv?toB64(V.raw):'';
   m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>${esc(o.title)}</h2>
@@ -863,6 +886,7 @@ function vaultSheet(o){const m=$('modal');const key=o.srv?toB64(V.raw):'';
   if($('vAck'))$('vAck').onchange=e=>{$('vGo').disabled=!e.target.checked};
   $('vGo').onclick=async()=>{$('vGo').disabled=true;try{await o.go();closeAll();toast(o.title==='Turn on encryption'?'Encrypted ✓ · GitHub now stores scrambled data only':'Saved')}catch(e){$('vGo').disabled=false;toast('Not saved – check your connection and try again')}}}
 async function loadHoldings(){
+  const lc=load('holdings',null);if(isEnv(lc)){V.env=lc;return 'locked'}   // encrypted: unlock first – the access key is sealed under the same key
   if(S.sync&&S.sync.token){
     try{const j=await gh(S.sync.path||'holdings.json');S.sha=j.sha;const o=JSON.parse(b64d(j.content));save('holdings',o);S.H=await ingest(o);return S.H?'repo':'locked'}
     catch(e){toast('Private repo not reachable – using this device\'s copy')}
@@ -1664,12 +1688,14 @@ function openSettings(focusSym){
   $('expJ').onclick=exportJarvis;
   $('impH').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!Array.isArray(j.positions))throw 0;S.H=j;await persist();build();render();closeAll()}catch(err){toast('That file is not a holdings JSON')}};
   $('syncF').onsubmit=async e=>{e.preventDefault();const f=e.target;const tok=f.token.value.trim()||S.sync?.token;if(!tok){toast('Enter an access key');return}
-    S.sync={owner:f.owner.value.trim(),repo:f.repo.value.trim(),path:f.path.value.trim()||'holdings.json',token:tok};save('sync',S.sync);
-    try{const j=await gh(S.sync.path);S.sha=j.sha;const o=JSON.parse(b64d(j.content));save('holdings',o);const h=await ingest(o);if(!h){location.reload();return}S.H=h;toast('Loaded from private repo')}
+    S.sync={owner:f.owner.value.trim(),repo:f.repo.value.trim(),path:f.path.value.trim()||'holdings.json',token:tok};
+    try{const j=await gh(S.sync.path);S.sha=j.sha;const o=JSON.parse(b64d(j.content));let h=await ingest(o).catch(()=>null);
+      if(!h&&isEnv(o)){closeAll();V.dk=V.raw=null;await lockScreen();h=await unseal(o)}   // encrypted with a key this device doesn't hold yet
+      save('holdings',o);S.H=h;await keepKeys();toast(V.env?'Loaded · access key stored encrypted':'Loaded · access key kept for this visit only (turn on encryption to store it)')}
     catch(err){if(String(err.message).includes('404')){S.sha=null;await persist()}else{toast('Could not reach repo: '+err.message);return}}
     build();render();closeAll()};
   bindVault();
-  if($('unsync'))$('unsync').onclick=()=>{S.sync=null;save('sync',null);toast('Disconnected; data stays on this device');closeAll()};
+  if($('unsync'))$('unsync').onclick=async()=>{S.sync=null;await keepKeys();toast('Disconnected; data stays on this device');closeAll()};
   $('thSel').onchange=e=>setTheme(e.target.value);
   $('bSel').onchange=e=>{S.bench=e.target.value;save('bench',S.bench);build();render()};
   $('logoIn').onchange=e=>{S.logos=e.target.checked;save('logos',S.logos);render()};
@@ -2246,9 +2272,14 @@ const GDEF={BOM:{localPrem:0,duty:15,sellDisc:2},FRA:{localPrem:0,sellDisc:1.5,d
 const GOLD_BASE=(location.pathname.includes('/portfolio-dashboard')?'/gold-dashboard/':'gold-dashboard/');
 const G={items:[],sha:null,src:null,err:'',latest:null,hist:null,mode:load('goldMode','market'),busy:false};
 function aurum(k,d){try{const v=localStorage.getItem('aurum.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}}
-function aurumSave(k,v){try{localStorage.setItem('aurum.'+k,JSON.stringify(v))}catch(e){}}
-function goldCfg(){const c=aurum('cfg',{})||{};return {BOM:{...GDEF.BOM,...(c.BOM||{})},FRA:{...GDEF.FRA,...(c.FRA||{})}}}
-function goldConn(){return load('goldSync',null)||aurum('sync',null)}
+function goldCfg(){const c=(G.data&&G.data.settings&&G.data.settings.cfg)||aurum('cfg',{})||{};return {BOM:{...GDEF.BOM,...(c.BOM||{})},FRA:{...GDEF.FRA,...(c.FRA||{})}}}
+S.goldC=load('goldSync',null);
+function goldConn(){return S.goldC&&S.goldC.token?S.goldC:null}
+/* this app's own copy of the gold items: sealed under the data key when encryption is on */
+async function goldLocalGet(){const e=load('gold.enc',null);if(e&&V.dk){try{return JSON.parse(TD.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(e.iv)},V.dk,fromB64(e.ct))))}catch(x){}}
+  return load('goldItems',null)||aurum('portfolio',null)}
+async function goldLocalSet(items){if(V.dk&&V.env){const iv=rnd(12);save('gold.enc',{iv:toB64(iv),ct:toB64(await crypto.subtle.encrypt({name:'AES-GCM',iv},V.dk,TE.encode(JSON.stringify(items))))});localStorage.removeItem(LS+'goldItems')}
+  else save('goldItems',items)}
 function inDuty(ts,cfg){if(ts>=Date.UTC(2026,4,12,18,30)/1000)return cfg.BOM.duty;if(ts>=Date.UTC(2024,6,23,18,30)/1000)return 6;if(ts>=Date.UTC(2022,5,30,18,30)/1000)return 15;return 10.75}
 const gGrams=it=>(+it.weight||0)*(it.unit==='san'?SAN:1)*(+it.qty||1);
 const gFine=it=>gGrams(it)*(+it.carat||24)/24;
@@ -2261,25 +2292,25 @@ const gLive=()=>G.latest?{t:G.latest.ts,xau:G.latest.xau,eurusd:G.latest.eurusd,
 async function goldGH(path,opt={}){const c=goldConn();const r=await fetch('https://api.github.com/repos/'+c.owner+'/'+c.repo+path,{cache:'no-store',...opt,
   headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+c.token,...(opt.headers||{})}});return r}
 function gMerge(a,b){const m=new Map();for(const it of [...a,...b]){const o=m.get(it.id);if(!o||(it.updated||0)>(o.updated||0))m.set(it.id,it)}return [...m.values()]}
-async function goldPull(){const r=await goldGH('/contents/portfolio.json?t='+Date.now());if(r.status===404)return {items:[],sha:null};
+async function goldPull(){const r=await goldGH('/contents/portfolio.json?t='+Date.now());if(r.status===404)return {items:[],data:{},sha:null};
   if(!r.ok)throw new Error(r.status===401?'access key rejected':r.status===403||r.status===404?'no access to the gold repo':'GitHub '+r.status);
-  const j=await r.json();let items=[];try{items=JSON.parse(b64d(j.content)).items||[]}catch(e){}return {items,sha:j.sha}}
+  const j=await r.json();let data={};try{data=JSON.parse(b64d(j.content))||{}}catch(e){}return {items:data.items||[],data,sha:j.sha}}
 async function goldLoad(){
   try{const [a,b]=await Promise.all([fetch(GOLD_BASE+'data/latest.json?t='+Date.now(),{cache:'no-store'}),fetch(GOLD_BASE+'data/history.json?t='+Date.now(),{cache:'no-store'})]);
     if(a.ok)G.latest=await a.json();if(b.ok)G.hist=await b.json()}catch(e){G.err='gold prices not reachable'}
-  const local=aurum('portfolio',null);
-  if(goldConn()&&goldConn().token){try{const r=await goldPull();G.items=gMerge(r.items,local||[]);G.sha=r.sha;G.src='repo';aurumSave('portfolio',G.items)}
+  const local=await goldLocalGet();
+  if(goldConn()){try{const r=await goldPull();G.items=gMerge(r.items,local||[]);G.sha=r.sha;G.data=r.data;G.src='repo';await goldLocalSet(G.items)}
     catch(e){G.err=e.message;if(local){G.items=local;G.src='device'}}}
   else if(local&&local.length){G.items=local;G.src='device'}
 }
 /* save: pull, merge (newest wins per item), push with sha; retry if the other dashboard wrote first */
 async function goldSave(){
-  aurumSave('portfolio',G.items);
-  if(!(goldConn()&&goldConn().token)){toast('Saved on this device – connect the gold repo to sync');return}
+  await goldLocalSet(G.items);
+  if(!goldConn()){toast('Saved on this device – connect the gold repo to sync');return}
   G.busy=true;
-  try{for(let i=0;i<3;i++){const r=await goldPull();const merged=gMerge(r.items,G.items);G.items=merged;aurumSave('portfolio',merged);
+  try{for(let i=0;i<3;i++){const r=await goldPull();const merged=gMerge(r.items,G.items);G.items=merged;G.data=r.data;await goldLocalSet(merged);
       if(JSON.stringify(merged)===JSON.stringify(r.items)){G.sha=r.sha;break}
-      const body={message:'Update portfolio '+new Date().toISOString()+' (portfolio dashboard)',content:b64e(JSON.stringify({app:'aurum',version:2,updated:new Date().toISOString(),items:merged},null,1))};if(r.sha)body.sha=r.sha;
+      const body={message:'Update portfolio '+new Date().toISOString()+' (portfolio dashboard)',content:b64e(JSON.stringify({...r.data,app:'aurum',version:Math.max(3,+r.data.version||0),updated:new Date().toISOString(),items:merged},null,1))};if(r.sha)body.sha=r.sha;
       const w=await goldGH('/contents/portfolio.json',{method:'PUT',body:JSON.stringify(body),headers:{'Content-Type':'application/json'}});
       if(w.ok){G.sha=(await w.json()).content.sha;toast('Saved – the gold dashboard shows it too');break}
       if(w.status===409||w.status===422)continue;throw new Error(w.status===403||w.status===404?'the key can read but not write the gold repo':'GitHub '+w.status)}}
@@ -2410,26 +2441,28 @@ function openGoldForm(id){
 function openGoldConn(){
   const m=$('modal'),c=goldConn()||{};
   m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>Connect My Gold</h2>
-  <p class="note" style="margin-top:6px">${aurum('sync',null)?'This browser already has the gold dashboard’s connection, and it is used automatically. Enter a key here only to use a different one.':'Use a fine-grained GitHub key with Contents: Read and write on the gold dashboard’s private repo. It is stored only in this browser.'}</p>
+  <p class="note" style="margin-top:6px">Use a fine-grained GitHub key with Contents: Read and write on the gold dashboard’s private repo only. With encryption on it is stored encrypted and unlocked with Face ID; otherwise it is kept for this visit only.</p>
   <form class="form mt" id="gcf"><div class="row2"><label>GitHub user<input type="text" name="owner" value="${esc(c.owner||'')}" placeholder="your GitHub username"></label><label>Private gold repo<input type="text" name="repo" value="${esc(c.repo||'')}" placeholder="gold repo name"></label></div>
     <label>Access key<input type="password" name="token" placeholder="${c.token?'saved – leave empty to keep':'github_pat_…'}" autocomplete="off"></label>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="submit">Connect & load</button>${load('goldSync',null)?'<button class="btn danger" type="button" id="gcOff">Remove this key</button>':''}</div></form>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="submit">Connect & load</button>${S.goldC?'<button class="btn danger" type="button" id="gcOff">Remove this key</button>':''}</div></form>`;
   m.classList.add('on');$('scrim').classList.add('on');sheetOpened();$('mx').onclick=closeAll;
-  if($('gcOff'))$('gcOff').onclick=()=>{save('goldSync',null);closeAll();toast('Key removed')};
+  if($('gcOff'))$('gcOff').onclick=async()=>{S.goldC=null;await keepKeys();closeAll();toast('Key removed')};
   $('gcf').onsubmit=async e=>{e.preventDefault();const f=e.target,tok=f.token.value.trim()||c.token;if(!tok||!f.owner.value||!f.repo.value){toast('Fill in user, repo and key');return}
-    save('goldSync',{owner:f.owner.value.trim(),repo:f.repo.value.trim(),token:tok});G.err='';await goldLoad();build();render();closeAll();toast(G.src==='repo'?'My Gold connected':'Could not load: '+G.err)};
+    S.goldC={owner:f.owner.value.trim(),repo:f.repo.value.trim(),token:tok};await keepKeys();G.err='';await goldLoad();build();render();closeAll();toast(G.src==='repo'?'My Gold connected':'Could not load: '+G.err)};
 }
 
 function emptyState(){
   $('app').innerHTML=`<div class="card empty"><h2>Connect your holdings</h2><p>Your positions and prices are private and are not readable on this public site and are not stored on this public site. Connect the private GitHub repo that holds <code>holdings.json</code>, or import the file on this device.</p>
   <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="eConnect">Connect private repo</button><label class="btn ghost">Import holdings.json<input type="file" id="eImp" accept=".json" hidden></label></div></div>`;
   $('eConnect').onclick=()=>{const m=$('modal');m.innerHTML=`<button class="iconbtn x" id="mx" aria-label="Close">✕</button><h2>Connect your private repo</h2>
-    <form class="form" id="eSync" style="margin-top:10px"><p class="note" style="margin-top:0">The access key is stored only on this device.</p>
+    <form class="form" id="eSync" style="margin-top:10px"><p class="note" style="margin-top:0">The access key is kept on this device only encrypted, after you unlock.</p>
     <div class="row2"><label>GitHub user<input type="text" name="owner" value="${esc(S.sync?.owner||'')}" autocapitalize="off" autocorrect="off" placeholder="your GitHub username"></label><label>Private repo<input type="text" name="repo" value="${esc(S.sync?.repo||'portfolio-data')}" autocapitalize="off" autocorrect="off"></label></div>
     <div class="row2"><label>File<input type="text" name="path" value="${esc(S.sync?.path||'holdings.json')}" autocapitalize="off"></label><label>Access key<input type="password" name="token" placeholder="github_pat_…" autocomplete="off"></label></div>
     <div style="display:flex;gap:8px"><button class="btn" type="submit">Connect & load</button></div></form>`;m.classList.add('on');$('scrim').classList.add('on');sheetOpened();$('mx').onclick=closeAll;
-    $('eSync').onsubmit=e=>{e.preventDefault();const f=e.target,tok=f.token.value.trim();if(!f.owner.value.trim()||!f.repo.value.trim()||!tok){toast('Fill in user, repo and access key');return}
-      save('sync',{owner:f.owner.value.trim(),repo:f.repo.value.trim(),path:f.path.value.trim()||'holdings.json',token:tok});location.reload()}};
+    $('eSync').onsubmit=async e=>{e.preventDefault();const f=e.target,tok=f.token.value.trim();if(!f.owner.value.trim()||!f.repo.value.trim()||!tok){toast('Fill in user, repo and access key');return}
+      S.sync={owner:f.owner.value.trim(),repo:f.repo.value.trim(),path:f.path.value.trim()||'holdings.json',token:tok};closeAll();
+      let src=await loadHoldings();if(!src){toast('Could not load from the repo – check the key and repo name');return}
+      src=await unlockFlow(src);await keepKeys();await startApp()}};
   $('eImp').onchange=async e=>{try{S.H=JSON.parse(await e.target.files[0].text());await storeLocal();location.reload()}catch(err){toast('Could not read that file')}};
 }
 
@@ -2691,16 +2724,18 @@ document.addEventListener('error',e=>{const t=e.target;if(t&&t.tagName==='IMG'&&
 if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 (async function boot(){
   setTheme(S.theme);
-  let src=await loadHoldings();
-  if(src==='locked'){await trustForget();await lockScreen();S.H=await unseal(V.env);src='unlocked'}
+  let src=await unlockFlow(await loadHoldings());
+  if(src&&src!=='unlocked')await keepKeys();   // not encrypted: drop any stored access key (memory only)
   if(!src){emptyState();window.nexusReady='no-holdings';return}
+  await startApp()})();
+async function startApp(){
   try{await loadPrices()}catch(e){$('app').innerHTML=e.message==='nokey'?'<div class="card empty"><h2>Prices are encrypted</h2><p>Connect your private data repo and unlock with Face ID / fingerprint or your recovery code to see them.</p></div>':'<div class="card empty"><h2>No price data yet</h2><p>Run the “Update prices & deploy” workflow in GitHub Actions once.</p></div>';$('liveTxt').textContent='No data';window.nexusReady='no-prices';return}
   $('liveTxt').textContent='Prices '+new Date(S.P.ts*1000).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'});
   build();render();
   goldLoad().then(()=>{build();render();window.nexusReady=true});
   loadNW().then(()=>{if(S.page==='overview'&&NW.points)render()});
   setInterval(async()=>{try{const old=S.P.ts;await loadPrices();if(S.P.ts!==old){build();render()}}catch(e){}},5*60*1000);
-})();
+}
 </script>
 </body>
 </html>
