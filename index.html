@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-G5Lh3pR+NHgq7zD+xpWi9fFY1lIXI2+CW+kEk6gXUEk='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gzL9fXlSATW3ayKDlPB5ukUjW9fZe0A/Qw27wckEZdo=' 'sha256-kUj5fxkFujiSXELrohfMrkyO7V30nlHsdvuYBKqMsLA='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://cdn.jsdelivr.net; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050810">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1255,11 +1255,11 @@ function drawHSum(list){
       <div class="kpi"><span>Share</span><b>${fmtPu(M.invested?tot/M.invested:0)}</b><small class="mut">of investments${M.total?' · '+fmtPu(tot/M.total)+' of net worth':''}</small></div></div></div>`:'';
 }
 function drawCards(list,tot){
-  const card=p=>{const r=p.ret[S.period];return `<div class="hcard" data-id="${esc(p.id)}">
+  const card=p=>{const e=p.retE?p.retE[S.period]:null;return `<div class="hcard" data-id="${esc(p.id)}">
     <div class="hc-top"><div class="hc-name">${esc(p.name)}<small>${esc(p.symbol)}${S.groupBy==='account'?'':' · '+esc(p.account||'Unassigned')} · ${esc(p.type)}${p.verified?' · ✓':''}</small></div>
       <div class="hc-val num"><b>${p.implied&&!p.verified?'≈ ':''}${fmtE(p.value)}</b>${p.valueLocal!=null?`<small class="mut">${fmtC(p.valueLocal,p.costCcy)}</small>`:''}<small class="${cls(p.dayP)}">${fmtP(p.dayP,2)} today</small></div></div>
     <div class="hc-grid num">
-      <div><span>${S.period}</span><b class="${cls(r)}">${fmtP(r)}</b></div>
+      <div><span>${S.period}</span><b class="${cls(e)}">${e==null?'—':kfmt(e)}</b></div>
       <div><span>P/L</span><b class="${cls(p.pl)}">${p.pl==null?'—':kfmt(p.pl)}</b></div>
       <div><span>P/L %</span><b class="${cls(p.plP)}">${fmtP(p.plP,0)}</b></div>
       <div><span>Weight</span><b>${fmtPu(p.w)}</b></div></div>

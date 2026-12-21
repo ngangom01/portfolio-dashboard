@@ -1,7 +1,7 @@
 /* Offline cache for the portfolio dashboard.
    App shell and the versioned price history: cache first. Latest prices and gold prices: network first, cached copy offline.
    GitHub API calls (your private data) are never cached here. */
-const SHELL = 'nexus-shell-v15', DATA = 'nexus-data-v1';
+const SHELL = 'nexus-shell-v16', DATA = 'nexus-data-v1';
 const SHELL_FILES = ['./', 'index.html', 'icon.svg', 'manifest.webmanifest', 'icon-192.png', 'vendor/chart.umd-4.4.1.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => ![SHELL, DATA].includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
